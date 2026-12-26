@@ -371,11 +371,25 @@ fetch('videos.json').then(r => r.json()).then(l => {
   if (l[0]) { $('vhome').replaceChildren(video(l[0])); $('ychaine').href = 'https://www.youtube.com/shorts/' + l[0].id; }
 }).catch(() => { $('nvid').parentNode.parentNode.hidden = true; });
 
+// ---------- Commandes ----------
+$('cmq').addEventListener('input', () => {
+  const w = norm($('cmq').value).split(/\s+/).filter(Boolean);
+  let n = 0;
+  all('.grp').forEach(g => {
+    const t = norm(g.querySelector('h2').textContent);
+    let k = 0;
+    g.querySelectorAll('article').forEach(a => { const ok = w.every(x => (t + ' ' + norm(a.textContent)).includes(x)); a.hidden = !ok; k += ok; });
+    g.hidden = !k;
+    n += k;
+  });
+  $('cmv').hidden = n > 0;
+});
+
 // ---------- Recherche ----------
-const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’]/g, "'").toLowerCase();
+var norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’]/g, "'").toLowerCase();
 const index = views.filter(v => v.id !== 'accueil').flatMap(v => {
   const page = v.querySelector('h1').textContent;
-  return [{id: v.id, page, text: v.querySelector('.head p').textContent, top: 1}, ...[...v.querySelectorAll('.rows article, .paper li, .path li li, details, .news, .crew article, .card li, figcaption')].map(e => ({id: v.id, page, text: (e.querySelector('summary, h2')?.textContent ? e.querySelector('summary, h2').textContent + ' : ' : '') + (e.querySelector('p:not(.date):not(.role)') || e).textContent, e}))];
+  return [{id: v.id, page, text: v.querySelector('.head p').textContent, top: 1}, ...[...v.querySelectorAll('.rows article, .paper li, .path li li, details, .news, .crew article, .card li, .cmds article, #serveur .rg, figcaption')].map(e => ({id: v.id, page, text: (e.querySelector('summary, h2')?.textContent ? e.querySelector('summary, h2').textContent + ' : ' : '') + (e.querySelector('p:not(.date):not(.role)') || e).textContent, e}))];
 });
 index.forEach(x => x.n = norm(x.page + ' ' + x.text));
 const search = () => {
