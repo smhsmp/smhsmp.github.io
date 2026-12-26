@@ -240,12 +240,17 @@ const draw = () => {
   tabs($('cper'), PER, per, id => { per = id; });
   box.style.setProperty('--c', COUL[b.id] || '#ffc53a');
   box.replaceChildren(el('h2', b.titre));
-  if (rows.length >= 3) {
-    const o = el('ol', '', 'pod');
-    rows.slice(0, 3).forEach((p, i) => { const li = el('li'), n = el('b'); n.append(link(p)); li.append(head(p), n, el('span', (per === 'v' ? amount : gain)(p[per][b.id], b.unite), 'val'), el('i', i + 1)); o.append(li); });
-    box.append(o);
-    if (rows.length > 3) box.append(list(rows.slice(3, 25), 3, b, per));
-  } else box.append(list(fill(rows, 10), 0, b, per));
+  // Podium pour les trois premiers, même quand il reste des places vides, puis la liste à partir du 4e
+  const o = el('ol', '', 'pod');
+  fill(rows, 3).forEach((p, i) => {
+    const li = el('li', '', p ? '' : 'libre'), n = el('b');
+    if (p) n.append(link(p)); else n.textContent = 'Place libre';
+    const h = p ? head(p) : el('span', '?', 'tete');
+    if (!i) { const k = el('span', '', 'cour'); k.innerHTML = '<svg viewBox="0 0 13 8" shape-rendering="crispEdges" aria-hidden="true"><path fill="#ffd35a" d="M0 0h1v2h1v1h1v1h1v-1h1v-1h1V0h1v2h1v1h1v1h1V3h1V2h1V0h1v8H0z"/><path fill="#e08c1f" d="M0 6h13v2H0z"/><path fill="#e0364f" d="M2 6h1v1H2zM10 6h1v1h-1z"/><path fill="#4fe0d4" d="M6 6h1v1H6z"/></svg>'; li.append(k); }
+    li.append(h, n, el('span', p ? (per === 'v' ? amount : gain)(p[per][b.id], b.unite) : '', 'val'), el('i', i ? `${i + 1}e` : '1er'));
+    o.append(li);
+  });
+  box.append(o, list(fill(rows.slice(3), Math.max(7, Math.min(22, rows.length - 3))), 3, b, per));
   const m = boards[0], c = $('chome');
   c.style.setProperty('--c', COUL[m.id] || '#ffc53a');
   c.replaceChildren(el('h3', m.titre), list(fill(ranked(m.id, 'v'), 5), 0, m, 'v'));
