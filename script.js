@@ -71,7 +71,7 @@ addEventListener('keydown', e => e.key === 'Escape' && menu(false));
 // Pages : une par ancre (#regles, #staff...)
 const views = all('.view');
 const show = first => {
-  const id = location.hash.slice(1);
+  const id = location.hash.slice(1).split('/')[0];
   const v = views.find(x => x.id === id) || views[0];
   views.forEach(x => x.hidden = x !== v);
   all('a[href^="#"]').forEach(a => a.getAttribute('href') === '#' + v.id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -184,89 +184,137 @@ fetch('https://discord.com/api/v10/invites/JTqfZQ7jvd?with_counts=true').then(r 
   $('don').textContent = nf(d.approximate_presence_count);
 }).catch(() => all('.live a[target]').forEach(a => a.hidden = true));
 
-// ---------- Classement ----------
+// ---------- Classement et profils ----------
 // Fichier envoyé par le plugin SMHClassement du serveur
 const SCORES = 'https://raw.githubusercontent.com/smhsmp/donnees/main/classement.json';
-const COUL = {argent: '#ffe14d', niveau: '#55e6e6', kills: '#ff6b6b', morts: '#ff7af2', temps: '#6df06a'};
-let boards = [['argent', 'Argent', '$'], ['niveau', 'Niveau', ''], ['kills', 'Kills', ''], ['morts', 'Morts', ''], ['temps', 'Temps de jeu', 'h']].map(([id, titre, unite]) => ({id, titre, unite, joueurs: []}));
-let board = 'argent', filled = false, wanted = '';
+const COUL = {argent: '#ffe14d', niveau: '#55e6e6', kills: '#ff6b6b', morts: '#ff7af2', temps: '#6df06a', mobs: '#8fe07a', casses: '#ffb066', poses: '#ff9a7a'};
+const PER = [['v', 'Depuis le début'], ['s', 'Cette semaine'], ['m', 'Ce mois']];
+let boards = [['argent', 'Argent', '$'], ['kills', 'Kills', ''], ['morts', 'Morts', ''], ['temps', 'Temps de jeu', 'h'], ['mobs', 'Mobs tués', ''], ['casses', 'Blocs cassés', ''], ['poses', 'Blocs posés', '']].map(([id, titre, unite]) => ({id, titre, unite}));
+let players = [], board = 'argent', per = 'v', me = '';
+try { me = localStorage.getItem('smh-profil') || ''; } catch {}
+const ico = k => { const t = $('ico').content, i = t.querySelector(`[data-k="${CSS.escape(k)}"]`) || t.querySelector('[data-k=autre]'), s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 64 64'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = i.innerHTML; return s; };
 const FACES = [['#4b2f22', '#e8b48c', '#2f6fd0'], ['#ff6fa0', '#f3cba6', '#14967f'], ['#2a2a30', '#c98f6b', '#5a3a1e'], ['#d9b24c', '#f0c8a0', '#2f8fd0'], ['#7a3fd1', '#e8b48c', '#3b2a5c']];
-const head = name => {
+const skins = {};
+const skin = h => skins[h] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => i.naturalWidth === 64 && i.naturalHeight === 64 ? ok(i.src) : no(); i.onerror = no; i.src = 'https://textures.minecraft.net/texture/' + h; });
+const head = p => {
   const box = el('span', '', 'tete');
-  const [h, k, e] = FACES[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % FACES.length];
+  const [h, k, e] = FACES[[...p.nom].reduce((a, c) => a + c.charCodeAt(0), 0) % FACES.length];
   box.innerHTML = `<svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path fill="${k}" d="M0 0h8v8H0z"/><path fill="${h}" d="M0 0h8v2H0zM0 2h1v1H0zM7 2h1v1H7z"/><path fill="#fff" d="M1 4h1v1H1zM6 4h1v1H6z"/><path fill="${e}" d="M2 4h1v1H2zM5 4h1v1H5z"/><path fill="#8a4b3a" d="M3 6h2v1H3z"/></svg>`;
-  // Les comptes Bedrock (pseudo avec un point) n'ont pas de tête Java
-  if (/^\w{3,16}$/.test(name)) {
-    const i = new Image();
-    i.alt = '';
-    i.onload = () => box.replaceChildren(i);
-    i.src = `https://mc-heads.net/avatar/${name}/64`;
-  }
+  if (p.skin) skin(p.skin).then(u => { box.innerHTML = `<svg viewBox="0 0 8 8" aria-hidden="true"><image href="${u}" x="-8" y="-8" width="64" height="64" style="image-rendering:pixelated"/><svg viewBox="0 0 8 8"><image href="${u}" x="-40" y="-8" width="64" height="64" style="image-rendering:pixelated"/></svg></svg>`; }).catch(() => {});
   return box;
 };
-const money = (v, u) => (v >= 1e9 ? nf(Math.round(v / 1e7) / 100) + ' Md' : v >= 1e6 ? nf(Math.round(v / 1e4) / 100) + ' M' : nf(Math.round(v * 10) / 10)) + (u ? ' ' + u : '');
-const line = (j, i, u) => {
-  const li = el('li', '', j ? (wanted && j.nom.toLowerCase() === wanted ? 'moi' : '') : 'vide');
-  li.append(el('span', `${i + 1}.`), j ? head(j.nom) : el('span'), el('span', j ? j.nom : '–', 'n'), el('span', j ? money(j.valeur, u) : '', 'val'));
+// Corps entier : on découpe la face avant de chaque morceau du skin [x, y, largeur, hauteur, u, v]
+const PARTS = [[4, 0, 8, 8, 8, 8], [4, 8, 8, 12, 20, 20], [0, 8, 4, 12, 44, 20], [12, 8, 4, 12, 36, 52], [4, 20, 4, 12, 4, 20], [8, 20, 4, 12, 20, 52], [4, 0, 8, 8, 40, 8], [4, 8, 8, 12, 20, 36], [0, 8, 4, 12, 44, 36], [12, 8, 4, 12, 52, 52], [4, 20, 4, 12, 4, 36], [8, 20, 4, 12, 4, 52]];
+const body = p => {
+  const h = head(p);
+  if (p.skin) skin(p.skin).then(u => {
+    const c = el('div', '', 'corps');
+    PARTS.forEach(([x, y, w, t, a, b]) => { const i = el('i'), m = n => `calc(${n}*var(--u))`; i.style.cssText = `left:${m(x)};top:${m(y)};width:${m(w)};height:${m(t)};background-image:url(${u});background-position:${m(-a)} ${m(-b)}`; c.append(i); });
+    h.replaceWith(c);
+  }).catch(() => {});
+  return h;
+};
+const amount = (v, u) => (v >= 1e9 ? nf(Math.round(v / 1e7) / 100) + ' Md' : v >= 1e6 ? nf(Math.round(v / 1e4) / 100) + ' M' : nf(Math.round(v * 10) / 10)) + (u ? ' ' + u : '');
+const gain = (v, u) => (v > 0 ? '+' : v < 0 ? '-' : '') + amount(Math.abs(v), u);
+const ranked = (id, k) => players.filter(p => p[k][id] > 0).sort((a, b) => b[k][id] - a[k][id] || a.nom.localeCompare(b.nom));
+const place = n => n === 1 ? '1er' : nf(n) + 'e';
+const link = p => { const a = el('a', p.nom); a.href = '#joueur/' + encodeURIComponent(p.nom); return a; };
+const line = (p, i, b, k) => {
+  const li = el('li', '', p ? (me && p.nom === me ? 'moi' : '') : 'vide'), n = el('span', p ? '' : '–', 'n');
+  if (p) n.append(link(p));
+  li.append(el('span', `${i + 1}.`), p ? head(p) : el('span'), n, el('span', p ? (k === 'v' ? amount : gain)(p[k][b.id], b.unite) : '', 'val'));
   return li;
 };
-const list = (rows, from, u) => { const o = el('ol', '', 'rang'); o.append(...rows.map((j, i) => line(j, i + from, u))); return o; };
+const list = (rows, from, b, k) => { const o = el('ol', '', 'rang'); o.append(...rows.map((p, i) => line(p, i + from, b, k))); return o; };
+const fill = (rows, n) => Array.from({length: n}, (_, i) => rows[i]);
+const tabs = (box, items, now, pick) => box.replaceChildren(...items.map(([id, t]) => {
+  const x = el('button', t);
+  if (COUL[id]) x.style.setProperty('--c', COUL[id]);
+  x.setAttribute('aria-pressed', id === now);
+  x.addEventListener('click', () => { pick(id); draw(); [...box.children][items.findIndex(i => i[0] === id)].focus(); });
+  return x;
+}));
 const draw = () => {
-  const t = boards.find(b => b.id === board) || boards[0], js = t.joueurs, box = $('cbois');
-  $('ctabs').replaceChildren(...boards.map(b => {
-    const x = el('button', b.titre);
-    x.style.setProperty('--c', COUL[b.id] || '#ffc53a');
-    x.setAttribute('aria-pressed', b === t);
-    x.addEventListener('click', () => { board = b.id; draw(); all('#ctabs button')[boards.indexOf(b)].focus(); });
-    return x;
-  }));
-  box.style.setProperty('--c', COUL[t.id] || '#ffc53a');
-  box.replaceChildren(el('h2', t.titre));
-  if (js.length >= 3) {
-    const p = el('ol', '', 'pod');
-    js.slice(0, 3).forEach((j, i) => { const li = el('li'); li.append(head(j.nom), el('b', j.nom), el('span', money(j.valeur, t.unite), 'val'), el('i', i + 1)); p.append(li); });
-    box.append(p);
-    if (js.length > 3) box.append(list(js.slice(3, 10), 3, t.unite));
-  } else box.append(list(Array.from({length: 10}, (_, i) => js[i]), 0, t.unite));
+  const b = boards.find(x => x.id === board) || boards[0], rows = ranked(b.id, per), box = $('cbois');
+  tabs($('ctabs'), boards.map(x => [x.id, x.titre]), b.id, id => { board = id; });
+  tabs($('cper'), PER, per, id => { per = id; });
+  box.style.setProperty('--c', COUL[b.id] || '#ffc53a');
+  box.replaceChildren(el('h2', b.titre));
+  if (rows.length >= 3) {
+    const o = el('ol', '', 'pod');
+    rows.slice(0, 3).forEach((p, i) => { const li = el('li'), n = el('b'); n.append(link(p)); li.append(head(p), n, el('span', (per === 'v' ? amount : gain)(p[per][b.id], b.unite), 'val'), el('i', i + 1)); o.append(li); });
+    box.append(o);
+    if (rows.length > 3) box.append(list(rows.slice(3, 25), 3, b, per));
+  } else box.append(list(fill(rows, 10), 0, b, per));
   const m = boards[0], c = $('chome');
   c.style.setProperty('--c', COUL[m.id] || '#ffc53a');
-  c.replaceChildren(el('h3', m.titre), list(Array.from({length: 5}, (_, i) => m.joueurs[i]), 0, m.unite));
+  c.replaceChildren(el('h3', m.titre), list(fill(ranked(m.id, 'v'), 5), 0, m, 'v'));
 };
+const low = t => t.toLowerCase();
+const find = q => players.find(p => low(p.nom) === low(q)) || players.find(p => low(p.nom) === '.' + low(q));
+const box = (icon, title, right, big, extra) => { const a = el('article', '', 'rg'), h = el('header'); h.append(ico(icon), el('span', title)); if (right) h.append(el('b', right)); a.append(h, el('p', big, 'gros'), ...extra); return a; };
 const profile = () => {
-  const out = $('cprof');
+  const out = $('profil'), raw = location.hash.startsWith('#joueur/') ? location.hash.slice(8) : '';
+  let q = raw;
+  try { q = decodeURIComponent(raw); } catch {}
+  $('moi').replaceChildren();
+  if (me) { const b = el('button', `Mon profil (${me})`); b.addEventListener('click', () => { location.hash = '#joueur/' + encodeURIComponent(me); }); $('moi').append(b); }
   out.replaceChildren();
-  if (!wanted) return;
-  const found = boards.map(b => { const i = b.joueurs.findIndex(j => j.nom.toLowerCase() === wanted || j.nom.toLowerCase() === '.' + wanted); return i < 0 ? null : {b, i, j: b.joueurs[i]}; }).filter(Boolean);
-  if (!found.length) { out.append(el('p', filled ? 'Ce joueur n’est dans aucun tableau pour l’instant. Vérifie son pseudo.' : 'Les tableaux sont encore vides, reviens après l’ouverture.', 'etat')); return; }
-  const card = el('article', '', 'card prof'), txt = el('div'), dl = el('dl');
-  found.forEach(({b, i, j}) => { const d = el('div'); d.append(el('dt', `${b.titre}, ${i ? i + 1 + 'e' : '1er'}`), el('dd', money(j.valeur, b.unite))); dl.append(d); });
-  txt.append(el('h2', found[0].j.nom), dl);
-  card.append(head(found[0].j.nom), txt);
-  out.append(card);
+  if (!q) return;
+  const p = find(q);
+  if (!p) { out.append(el('p', players.length ? `Aucun joueur ne s’appelle « ${q} ». Vérifie le pseudo, il doit s’être déjà connecté au serveur.` : 'Les profils ne sont pas encore disponibles. Reviens après l’ouverture.', 'etat')); return; }
+  const card = el('article', '', 'card fiche'), t = el('div'), dl = el('dl', '', 'chiffres');
+  boards.forEach(b => { if (p.v[b.id] == null) return; const d = el('div'); d.append(el('dt', b.titre), el('dd', amount(p.v[b.id], b.unite))); dl.append(d); });
+  t.append(el('h2', p.nom), el('p', p.arrive ? 'Arrivé le ' + new Date(p.arrive + 'T12:00').toLocaleDateString('fr-FR', {dateStyle: 'long'}) : 'Joueur de SMH SMP', 'sous'), dl);
+  if (me !== p.nom) { const b = el('button', 'C’est moi', 'btn or slim'); b.addEventListener('click', () => { me = p.nom; try { localStorage.setItem('smh-profil', me); } catch {} profile(); draw(); }); t.append(b); }
+  card.append(body(p), t);
+  const g = el('div', '', 'rgs');
+  boards.forEach(b => {
+    if (p.v[b.id] == null) return;
+    const i = ranked(b.id, 'v').indexOf(p), s = el('small');
+    [['Semaine', 's'], ['Mois', 'm']].forEach(([n, k]) => { const x = el('span', n + ' '); x.append(el('b', gain(p[k][b.id] || 0, b.unite))); s.append(x); });
+    g.append(box(b.id, b.titre, i < 0 ? 'Non classé' : place(i + 1), amount(p.v[b.id], b.unite), [s]));
+  });
+  out.append(card, el('h2', 'Ses classements', 'sec'), g);
+  if (p.metiers.length) {
+    const h = el('h2', 'Ses métiers', 'sec'), j = el('div', '', 'rgs');
+    h.append(el('span', 'Niveau total ' + nf(p.metiers.reduce((a, m) => a + m.niveau, 0))));
+    p.metiers.forEach(m => {
+      const x = [];
+      if (m.requis > 0 && m.xp >= 0) { const b = el('progress'), s = el('small'); b.max = m.requis; b.value = m.xp; b.setAttribute('aria-label', 'Progression'); s.textContent = `${nf(Math.max(0, Math.ceil(m.requis - m.xp)))} XP avant le niveau ${nf(m.niveau + 1)}`; x.push(b, s); }
+      j.append(box('metier', m.nom, '', 'Niveau ' + nf(m.niveau), x));
+    });
+    out.append(h, j);
+  }
 };
-$('cform').addEventListener('submit', e => { e.preventDefault(); wanted = $('cq').value.trim().toLowerCase(); profile(); draw(); });
-const clean = d => (Array.isArray(d?.tableaux) ? d.tableaux : []).filter(t => t && t.id && Array.isArray(t.joueurs)).map(t => ({
-  id: String(t.id), titre: String(t.titre || t.id), unite: String(t.unite || ''),
-  joueurs: t.joueurs.filter(j => j && typeof j.nom === 'string' && Number.isFinite(j.valeur))
-}));
+all('.cform').forEach(f => f.addEventListener('submit', e => { e.preventDefault(); const v = f.querySelector('input').value.trim(); if (!v) return; const p = find(v), h = '#joueur/' + encodeURIComponent(p ? p.nom : v); if (location.hash === h) profile(); else location.hash = h; }));
+addEventListener('hashchange', profile);
+const nums = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => Number.isFinite(v)));
 const load = async () => {
+  let note = '', when = '';
   try {
     const r = await fetch(SCORES + '?t=' + Math.floor(Date.now() / 6e4));
     if (!r.ok) throw 0;
-    const d = await r.json(), got = clean(d);
-    if (!got.length) throw 0;
-    boards = got;
-    filled = got.some(b => b.joueurs.length);
-    const age = Math.max(0, Math.round((Date.now() - d.maj) / 6e4)), fresh = age < 90;
-    $('cetat').textContent = filled ? '' : 'Les premiers noms arrivent dès que les joueurs se connectent.';
-    $('cmaj').textContent = `Mis à jour ${age < 1 ? 'à l’instant' : age < 60 ? `il y a ${age} min` : `le ${new Date(d.maj).toLocaleString('fr-FR', {dateStyle: 'long', timeStyle: 'short'})}`}. Les scores changent toutes les quelques minutes.`;
-    $('lserv').hidden = !(fresh && d.enLigne > 0);
+    const d = await r.json();
+    if (!Array.isArray(d.tableaux) || !d.tableaux.length || !Array.isArray(d.joueurs)) throw 0;
+    boards = d.tableaux.map(t => ({id: String(t.id), titre: String(t.titre || t.id), unite: String(t.unite || '')}));
+    players = d.joueurs.filter(p => p && typeof p.nom === 'string').map(p => ({
+      nom: p.nom, skin: /^[0-9a-f]{20,80}$/.test(p.skin) ? p.skin : '', arrive: /^\d{4}-\d\d-\d\d$/.test(p.arrive) ? p.arrive : '', v: nums(p.v), s: nums(p.s), m: nums(p.m),
+      metiers: (Array.isArray(p.metiers) ? p.metiers : []).filter(m => m && typeof m.nom === 'string' && Number.isFinite(m.niveau))
+    }));
+    const age = Math.max(0, Math.round((Date.now() - d.maj) / 6e4));
+    if (!players.length) note = 'Les premiers noms arrivent dès que les joueurs se connectent.';
+    when = `Mis à jour ${age < 1 ? 'à l’instant' : age < 60 ? `il y a ${age} min` : `le ${new Date(d.maj).toLocaleString('fr-FR', {dateStyle: 'long', timeStyle: 'short'})}`}.`;
+    $('lserv').hidden = !(age < 20 && d.enLigne > 0);
     $('njou').textContent = nf(d.enLigne || 0);
+    $('pseudos').replaceChildren(...players.slice(0, 500).map(p => { const o = el('option'); o.value = p.nom; return o; }));
   } catch {
-    if (!filled) $('cetat').textContent = Date.now() < OPEN ? 'Les tableaux se rempliront à l’ouverture du serveur, le 1er février.' : 'Le classement n’est pas disponible pour le moment, réessaie bientôt.';
+    if (!players.length) note = Date.now() < OPEN ? 'Les tableaux et les profils se rempliront à l’ouverture du serveur, le 1er février.' : 'Les scores ne sont pas disponibles pour le moment, réessaie bientôt.';
   }
+  all('.view .etat:not(#profil .etat)').forEach(e => { e.textContent = note; });
+  all('.maj').forEach(e => { e.textContent = when; });
   draw();
-  if (wanted) profile();
+  profile();
 };
 draw();
 load();
