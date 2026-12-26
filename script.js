@@ -407,4 +407,162 @@ $('chercher').addEventListener('click', () => { menu(false); $('rech').showModal
 $('rx').addEventListener('click', () => $('rech').close());
 $('rech').addEventListener('click', e => { if (e.target === $('rech')) $('rech').close(); });
 $('rq').addEventListener('input', search);
+
+// ---------- Compte Discord et demandes ----------
+const W = 'https://smh-smp-site.smhdev.workers.dev';
+const TYPES = [['bug', 'Bug ou perte d’objets'], ['joueur', 'Signaler un joueur'], ['sanction', 'Contester une sanction'], ['question', 'Poser une question'], ['idee', 'Proposer une idée'], ['autre', 'Autre']];
+const ETAT = {recue: 'Reçue', encours: 'En cours', reglee: 'Réglée'};
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch {} return ''; };
+let user = null, token = store('smh-session'), ready = !token;
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const api = async (path, opt = {}) => {
+  const r = await fetch(W + path, {...opt, headers: {...(token ? {authorization: 'Bearer ' + token} : {}), ...(typeof opt.body === 'string' ? {'content-type': 'application/json'} : {})}}).catch(() => { throw new Error('Pas de connexion, réessaie dans un instant.'); });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { user = null; token = ''; store('smh-session', ''); face(); }
+  if (!r.ok) throw new Error(d.erreur || 'Petit souci, réessaie dans un instant.');
+  return d;
+};
+const btn = (t, cls, fn) => { const b = el('button', t, 'btn ' + cls); b.type = 'button'; b.addEventListener('click', fn); return b; };
+const to = (t, h, cls) => { const a = el('a', t, cls); a.href = h; return a; };
+const day = t => new Date(t).toLocaleString('fr-FR', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
+const login = async b => {
+  b.disabled = true;
+  try {
+    const {pret} = await (await fetch(W + '/')).json();
+    if (!pret) { b.textContent = 'Ça arrive très bientôt !'; return; }
+    const s = hex(crypto.getRandomValues(new Uint8Array(32)));
+    store('smh-secret', s);
+    location.href = W + '/connexion?defi=' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  } catch { b.disabled = false; b.textContent = 'Réessaie dans un instant'; }
+};
+const ask = why => {
+  const c = el('div', '', 'card cnx'), b = btn('Se connecter avec Discord', 'dbtn', () => login(b));
+  c.append(el('h2', 'Connecte-toi avec Discord'), el('p', why), b, el('p', 'Le site voit seulement ton pseudo, ton identifiant et ton avatar Discord. Jamais ton mot de passe, ni tes messages.', 'note'));
+  return c;
+};
+const portrait = () => {
+  const p = user.pseudo && find(user.pseudo);
+  if (p) return head(p);
+  const s = el('span', '', 'tete');
+  if (user.avatar) { const i = new Image(); i.alt = ''; i.src = `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128`; s.append(i); return s; }
+  return head({nom: user.pseudo || user.nom});
+};
+const guest = $('moib').innerHTML;
+const closeMe = () => { $('moim').hidden = true; $('moib').setAttribute('aria-expanded', 'false'); };
+const face = () => {
+  const b = $('moib');
+  b.innerHTML = guest;
+  b.classList.toggle('in', !!user);
+  if (user) { b.replaceChildren(portrait()); if (user.neuf) b.append(el('b', user.neuf)); }
+  const m = $('moim');
+  m.replaceChildren();
+  if (!user) return;
+  const h = el('div', '', 'qui'), t = el('div');
+  t.append(el('b', user.pseudo || user.nom), el('small', 'Discord : ' + user.nom));
+  if (user.soutien) t.append(el('span', 'Soutien', 'gr'));
+  h.append(portrait(), t);
+  const d = to('Mes demandes', '#demandes');
+  if (user.neuf) d.append(el('i', user.neuf));
+  const out = el('button', 'Se déconnecter');
+  out.type = 'button';
+  out.addEventListener('click', async () => { closeMe(); await api('/deconnexion', {method: 'POST'}).catch(() => {}); user = null; token = ''; store('smh-session', ''); face(); pages(); });
+  m.append(h, ...(user.pseudo ? [to('Mon profil', '#joueur/' + encodeURIComponent(user.pseudo))] : []), d, to('Mon compte', '#compte'), out);
+};
+$('moib').addEventListener('click', () => { if (!user) { closeMe(); location.hash = '#compte'; return; } const o = $('moim').hidden; $('moim').hidden = !o; $('moib').setAttribute('aria-expanded', o); });
+document.addEventListener('click', e => { if (!e.target.closest('#moib, #moim') || e.target.closest('#moim a')) closeMe(); });
+addEventListener('keydown', e => e.key === 'Escape' && closeMe());
+const err = (box, m) => { const p = el('p', m, 'etat rouge'); p.setAttribute('role', 'alert'); box.querySelector('.rouge')?.remove(); box.append(p); };
+
+const account = () => {
+  const o = $('cpt');
+  if (!ready) { o.replaceChildren(el('p', 'Un instant...', 'etat')); return; }
+  if (!user) { o.replaceChildren(ask('Tu suis tes demandes, tu relies ton compte Minecraft et tu débloques le grade Soutien.')); return; }
+  const a = el('article', '', 'card'), b = el('article', '', 'card'), w = el('div', '', 'duo');
+  if (user.lie) {
+    a.append(el('h2', 'Minecraft est relié'), el('p', `Tu joues avec ${user.pseudo}.`), to('Voir mon profil', '#joueur/' + encodeURIComponent(user.pseudo), 'btn'), btn('Délier', 'alt', async () => { try { await api('/delier', {method: 'POST'}); await refresh(); } catch (e) { err(a, e.message); } }));
+  } else {
+    const c = el('p', '', 'code'), g = btn('Avoir mon code', '', async () => { g.disabled = true; try { const d = await api('/code', {method: 'POST'}); c.textContent = '/discord ' + d.code; s.textContent = 'Tape cette commande dans le jeu. Le code marche pendant 10 minutes.'; g.textContent = 'Un autre code'; watch(); } catch (e) { err(a, e.message); } g.disabled = false; }), s = el('p', 'Prends un code ici, puis tape-le une seule fois dans le jeu.');
+    a.append(el('h2', 'Relie ton compte Minecraft'), s, c, g);
+  }
+  b.append(el('h2', 'Grade Soutien'));
+  const k = el('p', 'discord.gg/JTqfZQ7jvd', 'code');
+  if (user.soutien) b.append(el('p', `Merci, ton grade est actif ! ${user.lie ? (user.recu ? 'Tu as déjà reçu ton argent du jour.' : `Connecte-toi au serveur pour recevoir tes ${nf(user.prime)} $ du jour.`) : 'Relie Minecraft pour recevoir aussi ton argent chaque jour.'}`));
+  else b.append(el('p', `Mets ce lien dans ton statut personnalisé Discord. Tu gagnes un rôle, un grade en jeu et ${nf(user.prime)} $ par jour.`), k, btn('Copier', 'or', async e => { try { await navigator.clipboard.writeText(k.textContent); e.target.textContent = 'Copié !'; } catch {} }), el('p', 'Il faut être en ligne sur Discord pour que le statut soit vu. Compte une ou deux minutes.', 'note'));
+  w.append(a, b);
+  o.replaceChildren(w);
+};
+let w8;
+const watch = () => { clearInterval(w8); let n = 0; w8 = setInterval(async () => { if (++n > 60 || !user) return clearInterval(w8); try { const d = await api('/moi'); if (d.lie) { clearInterval(w8); user = d; me = d.pseudo; store('smh-profil', me); face(); pages(); draw(); } } catch {} }, 5000); };
+const refresh = async () => { user = await api('/moi'); if (user.pseudo) { me = user.pseudo; store('smh-profil', me); } face(); pages(); };
+
+const form = (types, send, label) => {
+  const f = el('form', '', 'card ecrire'), t = el('textarea'), n = el('small', '0 sur 3000'), i = el('input'), l = el('p', '', 'note'), go = el('button', label, 'btn');
+  if (types) {
+    const fs = el('fieldset');
+    fs.append(el('legend', 'De quoi as-tu besoin ?'));
+    TYPES.forEach(([v, x]) => { const lb = el('label', '', 'choix'), r = el('input'); r.type = 'radio'; r.name = 'type'; r.value = v; r.required = true; lb.append(r, el('span', x)); fs.append(lb); });
+    f.append(fs);
+  }
+  const lt = el('label', types ? 'Ce qui s’est passé' : 'Ta réponse'), li = el('label', 'Ajouter des images (3 au maximum, 5 Mo chacune)');
+  t.name = 'texte'; t.required = true; t.minLength = 5; t.maxLength = 3000; t.rows = types ? 7 : 4;
+  t.addEventListener('input', () => { n.textContent = `${t.value.length} sur 3000`; });
+  i.type = 'file'; i.name = 'images'; i.accept = 'image/png,image/jpeg,image/gif,image/webp'; i.multiple = true;
+  lt.append(t); li.append(i);
+  l.textContent = 'Seul le staff verra ta demande. N’envoie jamais de mot de passe.';
+  f.append(lt, n, li, l, go);
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (i.files.length > 3 || [...i.files].some(x => x.size > 5e6)) return err(f, '3 images au maximum, 5 Mo chacune.');
+    go.disabled = true; go.textContent = 'J’envoie...';
+    try { await send(new FormData(f)); } catch (x) { err(f, x.message); go.disabled = false; go.textContent = label; }
+  });
+  return f;
+};
+const requests = async () => {
+  const o = $('dem'), sub = location.hash.split('/')[1] || '';
+  if (!location.hash.startsWith('#demandes')) return;
+  if (!ready) { o.replaceChildren(el('p', 'Un instant...', 'etat')); return; }
+  if (!user) { o.replaceChildren(ask('Pour écrire au staff et suivre ses réponses, il faut savoir qui tu es.')); return; }
+  const here = location.hash, back = to('Toutes mes demandes', '#demandes', 'retour');
+  try {
+    if (sub === 'nouvelle') { o.replaceChildren(back, form(true, async d => { const r = await api('/demandes', {method: 'POST', body: d}); location.hash = '#demandes/' + r.id; }, 'Envoyer ma demande')); return; }
+    if (/^\d+$/.test(sub)) {
+      const d = await api('/demandes/' + sub);
+      if (location.hash !== here) return;
+      const view = d => {
+        const c = el('article', '', 'card conv'), h = el('div', '', 'ent');
+        h.append(el('h2', `${TYPES.find(t => t[0] === d.type)?.[1] || 'Demande'}, n° ${d.id}`), el('span', ETAT[d.etat], 'st ' + d.etat));
+        c.append(h, ...d.messages.map(m => { const x = el('div', '', 'msg ' + m.auteur); x.append(el('b', m.auteur === 'staff' ? m.nom + ', du staff' : 'Toi'), el('p', m.texte), el('small', day(m.cree) + (m.images ? `, ${m.images} image${m.images > 1 ? 's' : ''}` : ''))); return x; }));
+        o.replaceChildren(back, c, d.etat === 'reglee' ? el('p', 'Cette demande est réglée. Tu peux en ouvrir une nouvelle.', 'etat') : form(false, async f => view(await api('/demandes/' + d.id, {method: 'POST', body: f})), 'Répondre'));
+      };
+      view(d);
+      if (user.neuf) refreshCount();
+      return;
+    }
+    const l = await api('/demandes');
+    if (location.hash !== here) return;
+    const g = el('div', '', 'dlist');
+    l.forEach(d => { const a = to('', '#demandes/' + d.id, 'rg'), h = el('header'); h.append(ico('autre'), el('span', TYPES.find(t => t[0] === d.type)?.[1] || 'Demande'), el('b', d.neuf ? 'Nouvelle réponse' : '')); h.querySelector('svg').remove(); a.append(h, el('p', d.debut), el('span', ETAT[d.etat], 'st ' + d.etat), el('small', day(d.maj))); g.append(a); });
+    o.replaceChildren(to('Nouvelle demande', '#demandes/nouvelle', 'btn or'), l.length ? g : el('p', 'Tu n’as encore rien demandé.', 'etat'));
+  } catch (e) { o.replaceChildren(...(user ? [back] : []), el('p', e.message, 'etat')); }
+};
+const refreshCount = async () => { try { user = await api('/moi'); face(); } catch {} };
+const pages = () => { if (location.hash.startsWith('#compte')) account(); requests(); };
+addEventListener('hashchange', pages);
+(async () => {
+  const m = /^#compte\/([0-9a-f]{64}|erreur)$/.exec(location.hash);
+  if (m) {
+    history.replaceState(null, '', '#compte');
+    ready = false; pages();
+    try {
+      if (m[1] === 'erreur') throw new Error('La connexion a été annulée ou a échoué. Réessaie.');
+      const secret = store('smh-secret');
+      store('smh-secret', '');
+      token = (await api('/session', {method: 'POST', body: JSON.stringify({code: m[1], secret})})).session;
+      store('smh-session', token);
+    } catch (e) { token = ''; ready = true; pages(); err($('cpt'), e.message); return; }
+  }
+  if (token) await refresh().catch(() => {});
+  ready = true; face(); pages();
+})();
 }
