@@ -187,9 +187,9 @@ fetch('https://discord.com/api/v10/invites/JTqfZQ7jvd?with_counts=true').then(r 
 // ---------- Classement et profils ----------
 // Fichier envoyé par le plugin SMHClassement du serveur
 const SCORES = 'https://raw.githubusercontent.com/smhsmp/donnees/main/classement.json';
-const COUL = {argent: '#ffe14d', niveau: '#55e6e6', kills: '#ff6b6b', morts: '#ff7af2', temps: '#6df06a', mobs: '#8fe07a', casses: '#ffb066', poses: '#ff9a7a'};
+const COUL = {argent: '#ffe14d', niveau: '#55e6e6', kills: '#ff6b6b', morts: '#ff7af2', temps: '#6df06a', eclats: '#6fdcff', mobs: '#8fe07a', casses: '#ffb066', poses: '#ff9a7a'};
 const PER = [['v', 'Depuis le début'], ['s', 'Cette semaine'], ['m', 'Ce mois']];
-let boards = [['argent', 'Argent', '$'], ['kills', 'Kills', ''], ['morts', 'Morts', ''], ['temps', 'Temps de jeu', 'h'], ['mobs', 'Mobs tués', ''], ['casses', 'Blocs cassés', ''], ['poses', 'Blocs posés', '']].map(([id, titre, unite]) => ({id, titre, unite}));
+let boards = [['argent', 'Argent', '$'], ['niveau', 'Niveau', ''], ['kills', 'Kills', ''], ['morts', 'Morts', ''], ['temps', 'Temps de jeu', 'h'], ['eclats', 'Éclats gagnés', ''], ['mobs', 'Mobs tués', ''], ['casses', 'Blocs cassés', ''], ['poses', 'Blocs posés', '']].map(([id, titre, unite]) => ({id, titre, unite}));
 let players = [], board = 'argent', per = 'v', me = '';
 try { me = localStorage.getItem('smh-profil') || ''; } catch {}
 const ico = k => { const t = $('ico').content, i = t.querySelector(`[data-k="${CSS.escape(k)}"]`) || t.querySelector('[data-k=autre]'), s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 64 64'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = i.innerHTML; return s; };
@@ -263,9 +263,9 @@ const profile = () => {
   if (!q) return;
   const p = find(q);
   if (!p) { out.append(el('p', players.length ? `Aucun joueur ne s’appelle « ${q} ». Vérifie le pseudo, il doit s’être déjà connecté au serveur.` : 'Les profils ne sont pas encore disponibles. Reviens après l’ouverture.', 'etat')); return; }
-  const card = el('article', '', 'card fiche'), t = el('div'), dl = el('dl', '', 'chiffres');
+  const card = el('article', '', 'card fiche'), t = el('div'), dl = el('dl', '', 'chiffres'), since = p.arrive ? 'Arrivé le ' + new Date(p.arrive + 'T12:00').toLocaleDateString('fr-FR', {dateStyle: 'long'}) : 'Joueur de SMH SMP';
   boards.forEach(b => { if (p.v[b.id] == null) return; const d = el('div'); d.append(el('dt', b.titre), el('dd', amount(p.v[b.id], b.unite))); dl.append(d); });
-  t.append(el('h2', p.nom), el('p', p.arrive ? 'Arrivé le ' + new Date(p.arrive + 'T12:00').toLocaleDateString('fr-FR', {dateStyle: 'long'}) : 'Joueur de SMH SMP', 'sous'), dl);
+  t.append(el('h2', p.nom), el('p', (p.equipe ? `Équipe ${p.equipe}. ` : '') + since, 'sous'), dl);
   if (me !== p.nom) { const b = el('button', 'C’est moi', 'btn or slim'); b.addEventListener('click', () => { me = p.nom; try { localStorage.setItem('smh-profil', me); } catch {} profile(); draw(); }); t.append(b); }
   card.append(body(p), t);
   const g = el('div', '', 'rgs');
@@ -290,35 +290,59 @@ const profile = () => {
 all('.cform').forEach(f => f.addEventListener('submit', e => { e.preventDefault(); const v = f.querySelector('input').value.trim(); if (!v) return; const p = find(v), h = '#joueur/' + encodeURIComponent(p ? p.nom : v); if (location.hash === h) profile(); else location.hash = h; }));
 addEventListener('hashchange', profile);
 const nums = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => Number.isFinite(v)));
-const load = async () => {
-  let note = '', when = '';
+// Le bouton lit la toute dernière version chez GitHub ; la lecture automatique passe par une copie rapide
+const DIRECT = 'https://api.github.com/repos/smhsmp/donnees/contents/classement.json';
+let seen = 0, shown = 0;
+const age = () => {
+  if (!shown) return;
+  const n = Math.max(0, Math.round((Date.now() - shown) / 6e4));
+  all('.maj').forEach(e => { e.textContent = `Scores du serveur : ${n < 1 ? 'à l’instant' : n < 60 ? `il y a ${n} min` : `le ${new Date(shown).toLocaleString('fr-FR', {dateStyle: 'long', timeStyle: 'short'})}`}`; });
+};
+setInterval(age, 30000);
+const load = async direct => {
+  let note = '', ok = false;
   try {
-    const r = await fetch(SCORES + '?t=' + Math.floor(Date.now() / 6e4));
+    let r = direct === true ? await fetch(DIRECT, {headers: {Accept: 'application/vnd.github.raw+json'}, cache: 'no-store'}).catch(() => null) : null;
+    if (!r || !r.ok) r = await fetch(SCORES + '?t=' + Math.floor(Date.now() / 6e4));
     if (!r.ok) throw 0;
     const d = await r.json();
     if (!Array.isArray(d.tableaux) || !d.tableaux.length || !Array.isArray(d.joueurs)) throw 0;
+    // Une copie plus ancienne que ce qui est affiché ne remplace rien
+    if (d.maj < seen) return 'same';
+    const same = d.maj === seen;
+    seen = d.maj;
     boards = d.tableaux.map(t => ({id: String(t.id), titre: String(t.titre || t.id), unite: String(t.unite || '')}));
     players = d.joueurs.filter(p => p && typeof p.nom === 'string').map(p => ({
-      nom: p.nom, skin: /^[0-9a-f]{20,80}$/.test(p.skin) ? p.skin : '', arrive: /^\d{4}-\d\d-\d\d$/.test(p.arrive) ? p.arrive : '', v: nums(p.v), s: nums(p.s), m: nums(p.m),
+      nom: p.nom, equipe: typeof p.equipe === 'string' ? p.equipe : '', skin: /^[0-9a-f]{20,80}$/.test(p.skin) ? p.skin : '', arrive: /^\d{4}-\d\d-\d\d$/.test(p.arrive) ? p.arrive : '', v: nums(p.v), s: nums(p.s), m: nums(p.m),
       metiers: (Array.isArray(p.metiers) ? p.metiers : []).filter(m => m && typeof m.nom === 'string' && Number.isFinite(m.niveau))
     }));
-    const age = Math.max(0, Math.round((Date.now() - d.maj) / 6e4));
     if (!players.length) note = 'Les premiers noms arrivent dès que les joueurs se connectent.';
-    when = `Mis à jour ${age < 1 ? 'à l’instant' : age < 60 ? `il y a ${age} min` : `le ${new Date(d.maj).toLocaleString('fr-FR', {dateStyle: 'long', timeStyle: 'short'})}`}.`;
-    $('lserv').hidden = !(age < 20 && d.enLigne > 0);
+    shown = d.maj;
+    ok = same ? 'same' : 'new';
+    $('lserv').hidden = !(Date.now() - d.maj < 12e5 && d.enLigne > 0);
     $('njou').textContent = nf(d.enLigne || 0);
     $('pseudos').replaceChildren(...players.slice(0, 500).map(p => { const o = el('option'); o.value = p.nom; return o; }));
   } catch {
     if (!players.length) note = Date.now() < OPEN ? 'Les tableaux et les profils se rempliront à l’ouverture du serveur, le 1er février.' : 'Les scores ne sont pas disponibles pour le moment, réessaie bientôt.';
   }
   all('.view .etat:not(#profil .etat)').forEach(e => { e.textContent = note; });
-  all('.maj').forEach(e => { e.textContent = when; });
+  age();
   draw();
   profile();
+  return ok;
 };
 draw();
 load();
-setInterval(() => document.hidden || load(), 180000);
+setInterval(() => document.hidden || load(), 120000);
+all('.rafb').forEach(b => b.addEventListener('click', async () => {
+  const bs = all('.rafb'), txt = t => bs.forEach(x => { x.querySelector('span').textContent = t; });
+  bs.forEach(x => { x.disabled = true; x.classList.add('tourne'); });
+  txt('Je regarde...');
+  const [r] = await Promise.all([load(true), new Promise(k => setTimeout(k, 600))]);
+  bs.forEach(x => x.classList.remove('tourne'));
+  txt(r === 'new' ? 'C’est à jour !' : r === 'same' ? 'Déjà à jour' : 'Pas de scores');
+  setTimeout(() => { bs.forEach(x => { x.disabled = false; }); txt('Rafraîchir'); }, 4000);
+}));
 
 // ---------- Vidéos ----------
 const video = v => {
