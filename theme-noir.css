@@ -1,0 +1,58 @@
+/* Thème noir et gris de SMH SMP. Il se pose par-dessus style.css : enlève la ligne <link ... theme-noir.css> et le site redevient comme avant. */
+:root{color-scheme:dark;--o:#08080a;--sand:#1f2024;--gold:#e9ebf0;--gris:#a7a9b2}
+body{background:#0e0f11}
+header{background:#141518;box-shadow:inset 0 -5px #0c0d0f,0 6px 18px #000a}
+.terre{background:#17181b url(img/noir/terre.svg) 50% 0;--e:url(img/noir/bord-herbe.svg)}
+.pierre{background:#1c1d21 url(img/noir/pierre.svg) 50% 0;--e:url(img/noir/bord-terre.svg)}
+.ardoise{background:#121316 url(img/noir/ardoise.svg) 50% 0;--e:url(img/noir/bord-pierre.svg)}
+.disc{background:#1a1b1f;--e:url(img/noir/bord-ardoise.svg)}
+main:has(.in)~.disc{--e:url(img/noir/bord-terre.svg)}main:has(#accueil:not([hidden]))~.disc{--e:url(img/noir/bord-ardoise.svg)}
+footer{background:#0b0b0d}
+/* le château garde ses formes, en nuit grise ; le logo garde ses couleurs */
+.stage>img,.stage .lay,.porte .pic img{filter:grayscale(1) brightness(.5) contrast(1.08)}
+.lieu img,.tour img{filter:saturate(.72) brightness(.86);transition:filter .25s}.lieu:hover img{filter:none}
+/* boutons : clair = l'action principale, gris = le reste */
+.btn{--a:#f4f5f7;--b:#c6c9d1;--l:#83868f;--k:#121316}
+.btn.alt,.tile{--a:#4a4c54;--b:#33353b;--l:#1b1c20;--k:#fff}
+.t0,.t2,.t5,.t7,.t8,.t10,.t13,.disc .btn{--a:#f4f5f7;--b:#c6c9d1;--l:#83868f;--k:#121316}
+.disct{--a:#4a4c54;--b:#33353b;--l:#1b1c20;--k:#fff}
+.btn:disabled{--a:#3a3b41;--b:#2c2d32;--l:#1b1c20;--k:#8b8d96}
+.btn:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+/* cartes sombres, texte clair */
+.card,.paper article,details{color:#eceef2;background:linear-gradient(#26272c,#1c1d21);border-color:#08080a;box-shadow:inset 0 -6px #131417,inset 0 1px #ffffff1f,0 10px 22px #0008}
+.card h2,.card h3,.paper h2,.paper h3,details summary{color:#fff}
+.note,.fiche .sous,.card small{color:var(--gris)}
+li::marker{color:#c6c9d1}
+.card a:not(.btn){color:#fff}
+.card input,.card select,.card textarea{color:#fff;background:#111215;border-color:#3a3c43}
+.quiz progress{background:#111215}
+.code{background:#0b0b0d;color:#f4f5f7}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* le reste des zones colorées */
+.head{background:url(img/noir/nuages.svg) 30% 10px/1500px auto repeat-x,linear-gradient(#0c0d0f,#1b1c20 70%,#26272c)!important}
+.head p{color:#dfe1e7}
+.hero{background:#141518}.hero~*{--h:initial}
+.strip,.live{background:#141518;color:#dfe1e7}.strip a{color:#fff}
+.fondu,.gal img,.lieu,.vid button,.vid iframe{box-shadow:0 0 0 4px #33353b,0 0 0 8px var(--o),0 16px 26px #0009}
+.home{box-shadow:inset 0 0 0 3px #33353b,0 6px 8px #0005}
+.lock,.etat,.trouve,.steps li:nth-child(3),#rech,#moim{background:linear-gradient(#26272c,#1a1b1f)}
+.crew article{background:linear-gradient(#2c2d33,#1d1e22);box-shadow:inset 0 -6px #131417,inset 0 1px #ffffff1f}
+.path>li::before,.t3,.t4,.t11,.t12,.or{--a:#f4f5f7;--b:#c6c9d1;--l:#83868f;--k:#121316}
+.path>li::before{background:linear-gradient(#f4f5f7,#c6c9d1)!important;color:#121316;box-shadow:inset 0 -6px #83868f,inset 0 2px #fff}
+.txt{color:#fff;background:linear-gradient(#33353bee,#1b1c20ee)}
+.quiz progress::-webkit-progress-value{background:#e9ebf0}.quiz progress::-moz-progress-bar{background:#e9ebf0}
+.pod i{color:#121316;background:linear-gradient(#f4f5f7,#b9bcc5)}
+.vid button::after{filter:grayscale(1)}
+.card dt,.card th{color:var(--gris)}
+.bois{background:#1d1e22 repeating-linear-gradient(#0000 0 44px,#121316 44px 48px);box-shadow:0 0 0 7px #4a4c54,0 0 0 11px var(--o),0 20px 26px #0009}
+.rang li{border-top-color:#121316}
+.tabs button{background:#26272c;box-shadow:inset 0 -5px #131417,inset 0 2px #ffffff1f;color:#e9ebf0}
+.tabs button[aria-selected=true],.tabs button[aria-pressed=true]{color:#121316;background:linear-gradient(#f4f5f7,#c6c9d1);box-shadow:inset 0 -5px #83868f,inset 0 2px #fff}
+.tabs [aria-pressed=true]{color:#121316;background:linear-gradient(#f4f5f7,#c6c9d1);box-shadow:inset 0 -5px #83868f,inset 0 2px #fff}
+.count{background:linear-gradient(#2b2c32,#1a1b1f);box-shadow:inset 0 -7px #101114,inset 0 2px #ffffff26,0 12px 26px #000a}
+.dbtn{--a:#4a4c54;--b:#33353b;--l:#1b1c20;--k:#fff}
+.crew .r{background:linear-gradient(#3a3b42,#26272c);box-shadow:inset 0 -6px #131417,inset 0 1px #ffffff1f}
+#burger,#chercher,#moib{background:linear-gradient(#4a4c54,#33353b);box-shadow:inset 0 -5px #1b1c20,inset 0 2px #ffffff33}#burger i{background:#fff}
+#petales{filter:grayscale(1)}
+.tabs [aria-pressed=true]{-webkit-text-stroke:0;text-shadow:none}
+.head{border-bottom-color:#33353b}.head::after{filter:grayscale(1) brightness(.5)}
