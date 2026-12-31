@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -13,7 +15,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("SMH Launcher")]
 [assembly: AssemblyProduct("SMH Launcher")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
 
 // liste des serveurs de Minecraft Java (NBT non compressé) : on ajoute une entrée sans toucher aux autres
 public static class ServersDat
@@ -76,64 +78,248 @@ public static class ServersDat
     }
 }
 
+public class Zone
+{
+    public RectangleF R;
+    public Func<string> Texte;
+    public Func<bool> Actif = () => true;
+    public Action Clic;
+    public string Style; // principal, verre, coin
+    public float Taille;
+}
+
+public class Video { public string Id, Titre; public Image Image; }
+
 public class Fenetre : Form
 {
     const string SITE = "https://smhsmp.github.io/";
     const string DISCORD = "https://discord.gg/JTqfZQ7jvd";
+    const float L = 1600, H = 900;
     DateTime? ouverture;
-    string adresse = "", port = "19132";
-    readonly Label compte = new Label(), info = new Label();
-    readonly Button java = new Button(), bedrock = new Button(), copier = new Button();
+    string adresse = "", port = "19132", info = "";
+    readonly Image logo, fond;
+    Bitmap decor;
+    readonly List<Zone> zones = new List<Zone>();
+    readonly List<Zone> zonesVideos = new List<Zone>();
+    readonly List<Video> videos = new List<Video>();
+    Zone survol;
+    float echelle = 1, dx, dy;
+    bool plein = true;
 
-    Font Police(float taille) { return new Font("Segoe UI", taille, FontStyle.Bold); }
+    static Image Ressource(string nom) { return Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream(nom)); }
 
-    void Bouton(Button b, string texte, int x, int y, int l, int h, Color fond, Action clic)
+    Zone Ajouter(float x, float y, float l, float h, string style, float taille, Func<string> texte, Action clic)
     {
-        b.Text = texte; b.SetBounds(x, y, l, h);
-        b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Color.FromArgb(42, 26, 28); b.FlatAppearance.BorderSize = 3;
-        b.BackColor = fond; b.ForeColor = Color.FromArgb(42, 26, 28); b.Font = Police(h > 50 ? 15 : 11);
-        b.Cursor = Cursors.Hand;
-        b.Click += delegate { try { clic(); } catch (Exception e) { info.Text = "Erreur : " + e.Message; } };
-        Controls.Add(b);
-    }
-
-    void Texte(Label l, int y, int h, float taille, Color c)
-    {
-        l.SetBounds(10, y, 500, h); l.TextAlign = ContentAlignment.MiddleCenter;
-        l.Font = Police(taille); l.ForeColor = c; l.BackColor = Color.Transparent;
-        Controls.Add(l);
+        var z = new Zone { R = new RectangleF(x, y, l, h), Style = style, Taille = taille, Texte = texte, Clic = clic };
+        zones.Add(z);
+        return z;
     }
 
     public Fenetre()
     {
         Text = "SMH Launcher";
-        AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(520, 610);
-        FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(43, 45, 60);
+        AutoScaleMode = AutoScaleMode.None;
+        BackColor = Color.FromArgb(14, 16, 26);
+        DoubleBuffered = true; KeyPreview = true;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        logo = Ressource("logo.png"); fond = Ressource("fond.jpg");
 
-        var logo = new PictureBox();
-        logo.SetBounds(110, 14, 300, 216); logo.SizeMode = PictureBoxSizeMode.Zoom;
-        logo.Image = Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"));
-        Controls.Add(logo);
+        Ajouter(90, 540, 520, 104, "principal", 34, () => "JOUER", JouerJava);
+        Ajouter(90, 660, 252, 68, "verre", 17, () => "Bedrock", JouerBedrock).Actif = () => Pret;
+        Ajouter(358, 660, 252, 68, "verre", 17, () => "Copier l'adresse", delegate { Clipboard.SetText(adresse); Dire("Adresse copiée."); }).Actif = () => Pret;
+        Ajouter(90, 744, 252, 68, "verre", 17, () => "Discord", delegate { Ouvrir(DISCORD); });
+        Ajouter(358, 744, 252, 68, "verre", 17, () => "Le site", delegate { Ouvrir(SITE); });
+        Ajouter(1396, 28, 52, 44, "coin", 15, () => "—", delegate { WindowState = FormWindowState.Minimized; });
+        Ajouter(1458, 28, 52, 44, "coin", 15, () => plein ? "❐" : "□", Basculer);
+        Ajouter(1520, 28, 52, 44, "coin", 15, () => "✕", Close);
 
-        Texte(compte, 240, 62, 15, Color.FromArgb(255, 197, 58));
-        var or = Color.FromArgb(255, 197, 58); var bleu = Color.FromArgb(83, 216, 210);
-        Bouton(java, "JOUER (Java)", 60, 312, 400, 64, or, JouerJava);
-        Bouton(bedrock, "JOUER (Bedrock)", 60, 388, 400, 52, or, JouerBedrock);
-        Bouton(copier, "Copier l'adresse", 60, 452, 400, 40, bleu, delegate { Clipboard.SetText(adresse); info.Text = "Adresse copiée."; });
-        Bouton(new Button(), "Discord", 60, 504, 194, 40, bleu, delegate { Ouvrir(DISCORD); });
-        Bouton(new Button(), "Le site", 266, 504, 194, 40, bleu, delegate { Ouvrir(SITE); });
-        Texte(info, 550, 40, 9, Color.White);
-        var note = new Label(); Texte(note, 588, 18, 7.5f, Color.FromArgb(160, 162, 180));
-        note.Text = "Serveur indépendant, non affilié à Mojang ni à Microsoft.";
+        MouseMove += (s, e) => { var z = Sous(e.Location); if (z != survol) { survol = z; Cursor = z == null ? Cursors.Default : Cursors.Hand; Invalidate(); } };
+        MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Lancer(Sous(e.Location)); };
+        KeyDown += (s, e) =>
+        {
+            if (e.KeyCode == Keys.F11 || (e.KeyCode == Keys.Escape && plein)) Basculer();
+            else if (e.KeyCode == Keys.Enter) Lancer(zones[0]);
+        };
+        Resize += delegate { Recalculer(); };
 
         var minuteur = new System.Windows.Forms.Timer(); minuteur.Interval = 1000;
-        minuteur.Tick += delegate { Afficher(); }; minuteur.Start();
+        minuteur.Tick += delegate { Invalidate(); }; minuteur.Start();
         Shown += delegate { new Thread(Charger) { IsBackground = true }.Start(); };
-        Afficher();
+        Mode();
+    }
+
+    void Mode()
+    {
+        WindowState = FormWindowState.Normal;
+        if (plein)
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = Screen.FromControl(this).Bounds;
+        }
+        else
+        {
+            FormBorderStyle = FormBorderStyle.Sizable;
+            var ecran = Screen.FromControl(this).WorkingArea;
+            var l = ecran.Width * 3 / 4; var h = l * 9 / 16;
+            Bounds = new Rectangle(ecran.X + (ecran.Width - l) / 2, ecran.Y + (ecran.Height - h) / 2, l, h);
+        }
+        Recalculer();
+    }
+
+    void Basculer() { plein = !plein; Mode(); }
+
+    void Recalculer()
+    {
+        int w = ClientSize.Width, h = ClientSize.Height;
+        if (w < 1 || h < 1) return;
+        echelle = Math.Min(w / L, h / H);
+        dx = (w - L * echelle) / 2; dy = (h - H * echelle) / 2;
+        if (decor != null) decor.Dispose();
+        decor = new Bitmap(w, h);
+        using (var g = Graphics.FromImage(decor))
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            var k = Math.Max(w / (float)fond.Width, h / (float)fond.Height);
+            g.DrawImage(fond, (w - fond.Width * k) / 2, (h - fond.Height * k) / 2, fond.Width * k, fond.Height * k);
+            using (var b = new SolidBrush(Color.FromArgb(70, 10, 12, 24))) g.FillRectangle(b, 0, 0, w, h);
+            var bande = new Rectangle(0, 0, (int)(w * .62f) + 1, h);
+            using (var d = new LinearGradientBrush(bande, Color.FromArgb(245, 12, 14, 24), Color.FromArgb(0, 12, 14, 24), 0f))
+                g.FillRectangle(d, bande.X, 0, bande.Width - 1, h);
+        }
+        Invalidate();
+    }
+
+    Zone Sous(Point p)
+    {
+        var v = new PointF((p.X - dx) / echelle, (p.Y - dy) / echelle);
+        foreach (var z in zones) if (z.R.Contains(v) && z.Actif()) return z;
+        foreach (var z in zonesVideos) if (z.R.Contains(v)) return z;
+        return null;
+    }
+
+    void Lancer(Zone z)
+    {
+        if (z == null) return;
+        try { z.Clic(); } catch (Exception e) { Dire("Erreur : " + e.Message); }
+    }
+
+    void Dire(string t) { info = t; Invalidate(); }
+
+    static GraphicsPath Arrondi(RectangleF r, float c)
+    {
+        var p = new GraphicsPath(); var d = c * 2;
+        p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+
+    static void Boite(Graphics g, RectangleF r, float c, Color fond, Color bord)
+    {
+        using (var p = Arrondi(r, c))
+        {
+            using (var b = new SolidBrush(fond)) g.FillPath(b, p);
+            using (var s = new Pen(bord, 1.5f)) g.DrawPath(s, p);
+        }
+    }
+
+    static void Ecrire(Graphics g, string t, float taille, FontStyle style, Color c, RectangleF r, StringAlignment h)
+    {
+        using (var f = new Font("Segoe UI", taille, style, GraphicsUnit.Pixel))
+        using (var b = new SolidBrush(c))
+        using (var sf = new StringFormat { Alignment = h, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisWord })
+            g.DrawString(t, f, b, r, sf);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        if (decor != null) g.DrawImageUnscaled(decor, 0, 0);
+        g.TranslateTransform(dx, dy); g.ScaleTransform(echelle, echelle);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+
+        var k = Math.Min(420f / logo.Width, 290f / logo.Height);
+        g.DrawImage(logo, 90, 36, logo.Width * k, logo.Height * k);
+
+        var or = Color.FromArgb(255, 197, 58); var pale = Color.FromArgb(190, 196, 215);
+        var reste = ouverture.HasValue ? ouverture.Value - DateTime.UtcNow : TimeSpan.Zero;
+        if (reste.TotalSeconds > 0)
+        {
+            Ecrire(g, "OUVERTURE DANS", 19, FontStyle.Bold, pale, new RectangleF(90, 362, 520, 30), StringAlignment.Near);
+            var n = new[] { reste.Days, reste.Hours, reste.Minutes, reste.Seconds };
+            var noms = new[] { "JOURS", "HEURES", "MIN", "SEC" };
+            for (int i = 0; i < 4; i++)
+            {
+                var r = new RectangleF(90 + i * 133, 400, 121, 108);
+                Boite(g, r, 16, Color.FromArgb(150, 20, 22, 36), Color.FromArgb(50, 255, 255, 255));
+                Ecrire(g, n[i].ToString("00"), 48, FontStyle.Bold, or, new RectangleF(r.X, r.Y + 6, r.Width, 66), StringAlignment.Center);
+                Ecrire(g, noms[i], 14, FontStyle.Bold, pale, new RectangleF(r.X, r.Y + 72, r.Width, 24), StringAlignment.Center);
+            }
+        }
+        else
+        {
+            var t = !ouverture.HasValue ? "Serveur survie Java et Bedrock" : adresse == "" ? "Le serveur est ouvert !\nL'adresse arrive bientôt." : "Le serveur est ouvert !";
+            Ecrire(g, t, 32, FontStyle.Bold, Color.White, new RectangleF(90, 380, 640, 120), StringAlignment.Near);
+        }
+
+        foreach (var z in zones) Dessiner(g, z);
+        Ecrire(g, info, 17, FontStyle.Regular, Color.White, new RectangleF(90, 820, 700, 30), StringAlignment.Near);
+        Ecrire(g, "Serveur indépendant, non affilié à Mojang ni à Microsoft.  •  Échap : fenêtre  •  F11 : plein écran", 14, FontStyle.Regular, pale, new RectangleF(90, 858, 900, 26), StringAlignment.Near);
+
+        if (videos.Count > 0)
+        {
+            Ecrire(g, "DERNIÈRES VIDÉOS", 19, FontStyle.Bold, Color.White, new RectangleF(968, 500, 500, 30), StringAlignment.Near);
+            for (int i = 0; i < videos.Count; i++)
+            {
+                var v = videos[i]; var z = zonesVideos[i];
+                var r = z.R;
+                if (z == survol) r.Offset(0, -8);
+                using (var p = Arrondi(r, 18))
+                {
+                    var etat = g.Save();
+                    g.SetClip(p);
+                    using (var b = new SolidBrush(Color.FromArgb(235, 20, 22, 36))) g.FillRectangle(b, r);
+                    if (v.Image != null)
+                    {
+                        // vignette verticale : on garde le centre
+                        float sl = Math.Min(v.Image.Width, v.Image.Height * r.Width / r.Height);
+                        g.DrawImage(v.Image, r, new RectangleF((v.Image.Width - sl) / 2, 0, sl, v.Image.Height), GraphicsUnit.Pixel);
+                    }
+                    var bas = new RectangleF(r.X, r.Bottom - 100, r.Width, 100);
+                    using (var b = new SolidBrush(Color.FromArgb(215, 12, 14, 24))) g.FillRectangle(b, bas);
+                    Ecrire(g, v.Titre, 15, FontStyle.Bold, Color.White, new RectangleF(bas.X + 10, bas.Y + 8, bas.Width - 20, 84), StringAlignment.Center);
+                    g.Restore(etat);
+                    using (var s = new Pen(z == survol ? or : Color.FromArgb(70, 255, 255, 255), z == survol ? 3 : 1.5f)) g.DrawPath(s, p);
+                }
+            }
+        }
+    }
+
+    void Dessiner(Graphics g, Zone z)
+    {
+        bool actif = z.Actif(), dessus = z == survol && actif;
+        var r = z.R;
+        if (z.Style == "principal")
+        {
+            if (dessus) r.Offset(0, -3);
+            for (int i = 4; i > 0; i--)
+            {
+                var halo = RectangleF.Inflate(r, i * 4, i * 4);
+                using (var p = Arrondi(halo, 22 + i * 4))
+                using (var b = new SolidBrush(Color.FromArgb(dessus ? 26 : 15, 255, 184, 40))) g.FillPath(b, p);
+            }
+            using (var p = Arrondi(r, 22))
+            using (var b = new LinearGradientBrush(r, dessus ? Color.FromArgb(255, 226, 110) : Color.FromArgb(255, 207, 72), Color.FromArgb(245, 148, 28), 90f))
+                g.FillPath(b, p);
+            Ecrire(g, "▶  " + z.Texte(), z.Taille, FontStyle.Bold, Color.FromArgb(48, 28, 8), r, StringAlignment.Center);
+            return;
+        }
+        var fondBouton = dessus ? Color.FromArgb(z.Texte() == "✕" ? 230 : 75, z.Texte() == "✕" ? Color.FromArgb(225, 60, 70) : Color.White) : Color.FromArgb(actif ? 130 : 80, z.Style == "coin" ? Color.Black : Color.FromArgb(40, 44, 68));
+        Boite(g, r, z.Style == "coin" ? 12 : 18, fondBouton, Color.FromArgb(dessus ? 140 : 45, 255, 255, 255));
+        Ecrire(g, z.Texte(), z.Taille, FontStyle.Bold, actif ? Color.White : Color.FromArgb(120, 125, 145), r, StringAlignment.Center);
     }
 
     static string Lire(string src, string nom)
@@ -142,6 +328,10 @@ public class Fenetre : Form
         return m.Success ? m.Groups[1].Value : "";
     }
 
+    void Plus_tard(Action a) { try { BeginInvoke(a); } catch { } }
+
+    static WebClient Web() { var w = new WebClient(); w.Encoding = Encoding.UTF8; return w; }
+
     // date, adresse et port viennent de script.js du site
     void Charger()
     {
@@ -149,37 +339,46 @@ public class Fenetre : Form
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
             string src;
-            using (var w = new WebClient()) { w.Encoding = Encoding.UTF8; src = w.DownloadString(SITE + "script.js"); }
+            using (var w = Web()) src = w.DownloadString(SITE + "script.js");
             var date = DateTimeOffset.Parse(Lire(src, "OPEN"), CultureInfo.InvariantCulture).UtcDateTime;
             var a = Lire(src, "ADRESSE"); var p = Lire(src, "PORT_BEDROCK");
-            BeginInvoke((Action)delegate
+            Plus_tard(delegate
             {
                 ouverture = date;
                 if (Regex.IsMatch(a, @"^[A-Za-z0-9.\-]+(:\d{1,5})?$")) adresse = a;
                 if (Regex.IsMatch(p, @"^\d{1,5}$")) port = p;
-                Afficher();
+                Invalidate();
             });
         }
-        catch
+        catch { Plus_tard(delegate { Dire("Impossible de joindre le site. Vérifie ta connexion."); }); }
+        try
         {
-            try { BeginInvoke((Action)delegate { info.Text = "Impossible de joindre le site. Vérifie ta connexion."; }); } catch { }
+            string json;
+            using (var w = Web()) json = w.DownloadString(SITE + "videos.json");
+            var liste = new List<Video>();
+            foreach (Match m in Regex.Matches(json, "\"id\"\\s*:\\s*\"([A-Za-z0-9_-]{6,20})\"\\s*,\\s*\"titre\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\""))
+            {
+                if (liste.Count == 3) break;
+                var v = new Video { Id = m.Groups[1].Value, Titre = Regex.Replace(Regex.Unescape(m.Groups[2].Value), @"[\uD800-\uDFFF☀-➿️]", "").Trim() };
+                try { using (var w = Web()) v.Image = Image.FromStream(new MemoryStream(w.DownloadData("https://i.ytimg.com/vi/" + v.Id + "/hqdefault.jpg"))); }
+                catch { }
+                liste.Add(v);
+            }
+            Plus_tard(delegate
+            {
+                for (int i = 0; i < liste.Count; i++)
+                {
+                    var id = liste[i].Id;
+                    videos.Add(liste[i]);
+                    zonesVideos.Add(new Zone { R = new RectangleF(968 + i * 188, 542, 172, 300), Clic = () => Ouvrir("https://www.youtube.com/watch?v=" + id) });
+                }
+                Invalidate();
+            });
         }
+        catch { }
     }
 
     bool Pret { get { return adresse != "" && ouverture.HasValue && DateTime.UtcNow >= ouverture.Value; } }
-
-    void Afficher()
-    {
-        if (!ouverture.HasValue) compte.Text = "SMH SMP";
-        else
-        {
-            var r = ouverture.Value - DateTime.UtcNow;
-            compte.Text = r.TotalSeconds > 0
-                ? string.Format("Ouverture dans\n{0} j  {1:00} h  {2:00} min  {3:00} s", r.Days, r.Hours, r.Minutes, r.Seconds)
-                : adresse == "" ? "Le serveur est ouvert !\nL'adresse arrive bientôt." : "Le serveur est ouvert !";
-        }
-        bedrock.Enabled = copier.Enabled = Pret;
-    }
 
     static void Ouvrir(string cible) { Process.Start(new ProcessStartInfo(cible) { UseShellExecute = true }); }
 
@@ -208,23 +407,27 @@ public class Fenetre : Form
         {
             if (string.IsNullOrEmpty(racine)) continue;
             var exe = Path.Combine(racine, @"Minecraft Launcher\MinecraftLauncher.exe");
-            if (File.Exists(exe)) { Ouvrir(exe); info.Text = message + "Lancement de Minecraft..."; return; }
+            if (File.Exists(exe)) { Ouvrir(exe); Dire(message + "Lancement de Minecraft..."); return; }
         }
         // version Microsoft Store / application Xbox
         Process.Start("explorer.exe", @"shell:AppsFolder\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft");
-        info.Text = message + "Si Minecraft ne s'ouvre pas, lance-le à la main.";
+        Dire(message + "Si Minecraft ne s'ouvre pas, lance-le à la main.");
     }
 
     void JouerBedrock()
     {
         var hote = adresse.Split(':')[0];
         Ouvrir("minecraft://?addExternalServer=" + Uri.EscapeDataString("SMH SMP") + "|" + hote + ":" + port);
-        info.Text = "Sinon : Serveurs, Ajouter, adresse " + hote + ", port " + port;
+        Dire("Sinon : Serveurs, Ajouter, adresse " + hote + ", port " + port);
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetProcessDPIAware();
 
     [STAThread]
     static void Main()
     {
+        try { SetProcessDPIAware(); } catch { } // net sur les écrans à 125 % ou 150 %
         Application.EnableVisualStyles();
         Application.Run(new Fenetre());
     }
