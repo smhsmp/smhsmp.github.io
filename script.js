@@ -1,6 +1,6 @@
 {
 // Date d'ouverture : change-la ici (+01:00 = heure de Paris en hiver)
-const OPEN = new Date('2027-02-01T20:00:00+01:00');
+const OPEN = new Date('2027-01-30T20:00:00+01:00');
 
 // Adresse du serveur : à remplir SEULEMENT le jour de l'ouverture.
 // Tout ce qui est écrit ici est visible par n'importe qui, même avant la fin du décompte.
