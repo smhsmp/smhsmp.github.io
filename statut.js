@@ -72,6 +72,7 @@ const verifier = async () => {
     detail = 'Le serveur n’est pas encore ouvert. ' + (etat === 'ok' ? detail : 'Il est éteint pour le moment.');
   }
   $('resume').className = 'card ' + (test && etat !== 'ko' ? 'bof' : etat);
+  $('demarrer').hidden = etat !== 'ko';
   $('titre').textContent = titre;
   $('detail').textContent = detail;
   ligne('s-jeu', test && etat === 'ok' ? 'bof' : etat, {ok: test ? 'En test' : 'En ligne', ko: test ? 'Éteint' : 'Hors ligne', bof: 'Inconnu'}[etat]);
