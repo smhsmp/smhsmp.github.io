@@ -3,6 +3,8 @@
 const SCORES = 'https://raw.githubusercontent.com/smhsmp/donnees/main/classement.json';
 const ENVOIS = 'https://api.github.com/repos/smhsmp/donnees/commits?path=classement.json&per_page=100';
 const COMPTES = 'https://smh-smp-site.smhdev.workers.dev/';
+// Doit suivre la date du compte à rebours dans script.js
+const OUVERTURE = new Date('2027-01-30T20:00:00+01:00');
 const LIMITE = 6 * 6e4; // au-delà de 6 min sans signal, le serveur est considéré hors ligne
 
 const $ = id => document.getElementById(id);
@@ -63,10 +65,16 @@ const verifier = async () => {
   } else {
     [etat, titre, detail] = ['ko', 'Le serveur est hors ligne', `Dernier signal reçu ${ilya(dernier)}.`];
   }
-  $('resume').className = 'card ' + etat;
+  // Avant l'ouverture : on annonce la phase de test, même quand le serveur tourne
+  const test = Date.now() < OUVERTURE;
+  if (test && (etat === 'ok' || etat === 'ko')) {
+    titre = 'En phase de test';
+    detail = 'Le serveur n’est pas encore ouvert. ' + (etat === 'ok' ? detail : 'Il est éteint pour le moment.');
+  }
+  $('resume').className = 'card ' + (test && etat !== 'ko' ? 'bof' : etat);
   $('titre').textContent = titre;
   $('detail').textContent = detail;
-  ligne('s-jeu', etat, {ok: 'En ligne', ko: 'Hors ligne', bof: 'Inconnu'}[etat]);
+  ligne('s-jeu', test && etat === 'ok' ? 'bof' : etat, {ok: test ? 'En test' : 'En ligne', ko: test ? 'Éteint' : 'Hors ligne', bof: 'Inconnu'}[etat]);
   ligne('s-scores', !dernier ? 'bof' : etat === 'ok' ? 'ok' : 'bof', !dernier ? 'Inconnu' : `Mis à jour ${ilya(dernier)}`);
   ligne('s-comptes', comptes?.pret ? 'ok' : 'ko', comptes?.pret ? 'En ligne' : 'Indisponible');
   barres();

@@ -304,6 +304,13 @@ const age = () => {
   all('.maj').forEach(e => { e.textContent = `Scores du serveur : ${n < 1 ? 'à l’instant' : n < 60 ? `il y a ${n} min` : `le ${new Date(shown).toLocaleString('fr-FR', {dateStyle: 'long', timeStyle: 'short'})}`}`; });
 };
 setInterval(age, 30000);
+// Bandeau de statut : « phase de test » jusqu'à l'ouverture
+const etat = d => {
+  const allume = Date.now() - d.maj < 6e5, test = Date.now() < OPEN, n = Number(d.enLigne) || 0;
+  $('etatbar').querySelector('.rond').className = 'rond ' + (test ? 'test' : allume ? 'ok' : 'ko');
+  $('etat-titre').textContent = test ? 'En phase de test' : allume ? 'Serveur en ligne' : 'Serveur hors ligne';
+  $('etat-joueurs').textContent = (test ? 'Pas encore ouvert · ' : '') + (allume ? `${n} joueur${n > 1 ? 's' : ''} connecté${n > 1 ? 's' : ''}` : 'serveur éteint pour le moment');
+};
 const load = async direct => {
   let note = '', ok = false;
   try {
@@ -326,6 +333,7 @@ const load = async direct => {
     ok = same ? 'same' : 'new';
     $('lserv').hidden = !(Date.now() - d.maj < 12e5 && d.enLigne > 0);
     $('njou').textContent = nf(d.enLigne || 0);
+    etat(d);
     $('pseudos').replaceChildren(...players.slice(0, 500).map(p => { const o = el('option'); o.value = p.nom; return o; }));
   } catch {
     if (!players.length) note = Date.now() < OPEN ? 'Les tableaux et les profils se rempliront à l’ouverture du serveur, le 1er février.' : 'Les scores ne sont pas disponibles pour le moment, réessaie bientôt.';

@@ -105,6 +105,11 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;align-items:baseline
 .disc>.dl{width:clamp(100px,13vw,150px);flex:none}.disc div{flex:1}.disc p{margin-top:12px;font-size:18px}
 footer{display:grid;grid-template-columns:150px repeat(3,1fr);gap:28px;padding:44px var(--side) 34px;background:#17181f}footer img{width:120px}footer h2{font-size:19px;margin-bottom:8px;color:var(--gold)}footer a{display:block;padding:7px 0;text-decoration:none;color:#d6d8e8}footer a:hover{color:#fff;text-decoration:underline}footer p{grid-column:1/-1;font-size:15px;color:#c5c8de}
 
+/* Statut en bas des pages */
+.etatbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:20px var(--side);background:#fff1d6;border-top:4px solid var(--o);color:var(--o);text-decoration:none}
+.etatbar .rond{flex:none;width:24px;height:24px;border:3px solid var(--o);border-radius:50%;background:#b9a88c}.etatbar .rond.test{background:#fbb531}.etatbar .rond.ok{background:#3fbf55}.etatbar .rond.ko{background:#d9453a}
+.etatbar .mots{flex:1;display:grid}.etatbar b{font:var(--t);font-size:21px}.etatbar .voir{font-weight:600;text-decoration:underline}
+
 /* Menu */
 #menu{position:fixed;inset:72px 0 0;z-index:8;overflow:auto;padding:46px max(16px,calc(50% - 560px)) 40px;background:#59616e url(img/pierre.svg) 50% 0}
 .hall{display:grid;gap:44px}.hall a{text-decoration:none}
