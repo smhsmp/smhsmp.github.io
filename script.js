@@ -187,10 +187,13 @@ fetch('https://discord.com/api/v10/invites/JTqfZQ7jvd?with_counts=true').then(r 
 // ---------- Classement et profils ----------
 // Fichier envoyé par le plugin SMHClassement du serveur
 const SCORES = 'https://raw.githubusercontent.com/smhsmp/donnees/main/classement.json';
-const COUL = {argent: '#ffe14d', niveau: '#55e6e6', kills: '#ff6b6b', morts: '#ff7af2', temps: '#6df06a', eclats: '#6fdcff', mobs: '#8fe07a', casses: '#ffb066', poses: '#ff9a7a'};
+const COUL = {argent: '#ffe14d', membres: '#7ab8ff', niveau: '#55e6e6', kills: '#ff6b6b', morts: '#ff7af2', temps: '#6df06a', eclats: '#6fdcff', mobs: '#8fe07a', casses: '#ffb066', poses: '#ff9a7a'};
 const PER = [['v', 'Depuis le début'], ['s', 'Cette semaine'], ['m', 'Ce mois']];
 let boards = [['argent', 'Argent', '$'], ['niveau', 'Niveau', ''], ['kills', 'Kills', ''], ['morts', 'Morts', ''], ['temps', 'Temps de jeu', 'h'], ['eclats', 'Éclats gagnés', ''], ['mobs', 'Mobs tués', ''], ['casses', 'Blocs cassés', ''], ['poses', 'Blocs posés', '']].map(([id, titre, unite]) => ({id, titre, unite}));
-let players = [], board = 'argent', per = 'v', me = '';
+let players = [], teams = [], board = 'argent', per = 'v', me = '', qui = 'j';
+// Une équipe = la somme de ses membres
+const EQ = ['argent', 'membres', 'kills', 'niveau', 'temps'];
+const group = () => { const g = {}; players.filter(p => p.equipe).forEach(p => { const e = g[p.equipe] ||= {nom: p.equipe, eq: true, qui: [], v: {membres: 0}, s: {membres: 0}, m: {membres: 0}}; e.qui.push(p.nom); e.v.membres++; ['v', 's', 'm'].forEach(k => EQ.forEach(i => { if (i !== 'membres' && p[k][i] != null) e[k][i] = (e[k][i] || 0) + p[k][i]; })); }); teams = Object.values(g); };
 try { me = localStorage.getItem('smh-profil') || ''; } catch {}
 const ico = k => { const t = $('ico').content, i = t.querySelector(`[data-k="${CSS.escape(k)}"]`) || t.querySelector('[data-k=autre]'), s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 64 64'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = i.innerHTML; return s; };
 const FACES = [['#4b2f22', '#e8b48c', '#2f6fd0'], ['#ff6fa0', '#f3cba6', '#14967f'], ['#2a2a30', '#c98f6b', '#5a3a1e'], ['#d9b24c', '#f0c8a0', '#2f8fd0'], ['#7a3fd1', '#e8b48c', '#3b2a5c']];
@@ -198,6 +201,11 @@ const skins = {};
 const skin = h => skins[h] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => i.naturalWidth === 64 && i.naturalHeight === 64 ? ok(i.src) : no(); i.onerror = no; i.src = 'https://textures.minecraft.net/texture/' + h; });
 const head = p => {
   const box = el('span', '', 'tete');
+  if (p.eq) {
+    const c = FACES[[...p.nom].reduce((a, c) => a + c.charCodeAt(0), 0) % FACES.length][2];
+    box.innerHTML = `<svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path fill="#5a3a1e" d="M1 0h6v1H1z"/><path fill="${c}" d="M1 1h6v6H6v1H5V7H3v1H2V7H1z"/><path fill="#fff" d="M3 2h2v1h1v1H5v1H3V4H2V3h1z"/></svg>`;
+    return box;
+  }
   const [h, k, e] = FACES[[...p.nom].reduce((a, c) => a + c.charCodeAt(0), 0) % FACES.length];
   box.innerHTML = `<svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path fill="${k}" d="M0 0h8v8H0z"/><path fill="${h}" d="M0 0h8v2H0zM0 2h1v1H0zM7 2h1v1H7z"/><path fill="#fff" d="M1 4h1v1H1zM6 4h1v1H6z"/><path fill="${e}" d="M2 4h1v1H2zM5 4h1v1H5z"/><path fill="#8a4b3a" d="M3 6h2v1H3z"/></svg>`;
   if (p.skin) skin(p.skin).then(u => { box.innerHTML = `<svg viewBox="0 0 8 8" aria-hidden="true"><image href="${u}" x="-8" y="-8" width="64" height="64" style="image-rendering:pixelated"/><svg viewBox="0 0 8 8"><image href="${u}" x="-40" y="-8" width="64" height="64" style="image-rendering:pixelated"/></svg></svg>`; }).catch(() => {});
@@ -216,9 +224,9 @@ const body = p => {
 };
 const amount = (v, u) => (v >= 1e9 ? nf(Math.round(v / 1e7) / 100) + ' Md' : v >= 1e6 ? nf(Math.round(v / 1e4) / 100) + ' M' : nf(Math.round(v * 10) / 10)) + (u ? ' ' + u : '');
 const gain = (v, u) => (v > 0 ? '+' : v < 0 ? '-' : '') + amount(Math.abs(v), u);
-const ranked = (id, k) => players.filter(p => p[k][id] > 0).sort((a, b) => b[k][id] - a[k][id] || a.nom.localeCompare(b.nom));
+const ranked = (id, k, l = players) => l.filter(p => p[k][id] > 0).sort((a, b) => b[k][id] - a[k][id] || a.nom.localeCompare(b.nom));
 const place = n => n === 1 ? '1er' : nf(n) + 'e';
-const link = p => { const a = el('a', p.nom); a.href = '#joueur/' + encodeURIComponent(p.nom); return a; };
+const link = p => { if (p.eq) return el('span', p.nom); const a = el('a', p.nom); a.href = '#joueur/' + encodeURIComponent(p.nom); return a; };
 const line = (p, i, b, k) => {
   const li = el('li', '', p ? (me && p.nom === me ? 'moi' : '') : 'vide'), n = el('span', p ? '' : '–', 'n');
   if (p) n.append(link(p));
@@ -235,11 +243,15 @@ const tabs = (box, items, now, pick) => box.replaceChildren(...items.map(([id, t
   return x;
 }));
 const draw = () => {
-  const b = boards.find(x => x.id === board) || boards[0], rows = ranked(b.id, per), box = $('cbois');
-  tabs($('ctabs'), boards.map(x => [x.id, x.titre]), b.id, id => { board = id; });
-  tabs($('cper'), PER, per, id => { per = id; });
+  const eq = qui === 'e', bs = eq ? EQ.map(i => i === 'membres' ? {id: i, titre: 'Membres', unite: ''} : boards.find(x => x.id === i)).filter(Boolean) : boards;
+  const b = bs.find(x => x.id === board) || bs[0], box = $('cbois');
+  if (b.id === 'membres') per = 'v';
+  const rows = ranked(b.id, per, eq ? teams : players);
+  tabs($('cqui'), [['j', 'Joueurs'], ['e', 'Équipes']], qui, id => { qui = id; });
+  tabs($('ctabs'), bs.map(x => [x.id, x.titre]), b.id, id => { board = id; });
+  tabs($('cper'), b.id === 'membres' ? PER.slice(0, 1) : PER, per, id => { per = id; });
   box.style.setProperty('--c', COUL[b.id] || '#ffc53a');
-  box.replaceChildren(el('h2', b.titre));
+  box.replaceChildren(el('h2', eq ? {argent: 'Équipes les plus riches', membres: 'Équipes avec le plus de membres', kills: 'Équipes avec le plus de kills', niveau: 'Équipes avec le plus de niveaux', temps: 'Équipes les plus actives'}[b.id] : b.titre));
   // Podium pour les trois premiers, même quand il reste des places vides, puis la liste à partir du 4e
   const o = el('ol', '', 'pod');
   fill(rows, 3).forEach((p, i) => {
@@ -328,6 +340,7 @@ const load = async direct => {
       nom: p.nom, equipe: typeof p.equipe === 'string' ? p.equipe : '', skin: /^[0-9a-f]{20,80}$/.test(p.skin) ? p.skin : '', arrive: /^\d{4}-\d\d-\d\d$/.test(p.arrive) ? p.arrive : '', v: nums(p.v), s: nums(p.s), m: nums(p.m),
       metiers: (Array.isArray(p.metiers) ? p.metiers : []).filter(m => m && typeof m.nom === 'string' && Number.isFinite(m.niveau))
     }));
+    group();
     if (!players.length) note = 'Les premiers noms arrivent dès que les joueurs se connectent.';
     shown = d.maj;
     ok = same ? 'same' : 'new';
