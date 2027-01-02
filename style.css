@@ -181,3 +181,4 @@ header{grid-template-columns:auto 1fr auto}.top{justify-content:center}
 .rang li.vide .n{font-weight:500;color:#7f90b8}
 .pt.test{background:var(--or);animation:none}
 @media(max-width:900px){#menu nav .tile:last-child{grid-column:1/-1}#hbois .rang li.vide:nth-child(n+4){display:none}}
+.prive{margin-bottom:22px}.prive>p{margin-top:8px}.prive dl{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin:12px 0 0}.prive dd{font-size:17px;user-select:all}

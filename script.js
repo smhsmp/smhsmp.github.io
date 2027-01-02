@@ -275,7 +275,7 @@ const profile = () => {
     [['Semaine', 's'], ['Mois', 'm']].forEach(([n, k]) => { const x = el('span', n + ' '); x.append(el('b', gain(p[k][b.id] || 0, b.unite))); s.append(x); });
     g.append(box(b.id, b.titre, i < 0 ? 'Non classé' : place(i + 1), amount(p.v[b.id], b.unite), [s]));
   });
-  out.append(card, el('h2', 'Ses classements', 'sec'), g);
+  out.append(card, ...(user?.admin ? [prive(p.nom)] : []), el('h2', 'Ses classements', 'sec'), g);
   if (p.metiers.length) {
     const h = el('h2', 'Ses métiers', 'sec'), j = el('div', '', 'rgs');
     h.append(el('span', 'Niveau total ' + nf(p.metiers.reduce((a, m) => a + m.niveau, 0))));
@@ -478,7 +478,7 @@ const face = () => {
   if (user.neuf) d.append(el('i', user.neuf));
   const out = el('button', 'Se déconnecter');
   out.type = 'button';
-  out.addEventListener('click', async () => { closeMe(); await api('/deconnexion', {method: 'POST'}).catch(() => {}); user = null; token = ''; store('smh-session', ''); face(); pages(); });
+  out.addEventListener('click', async () => { closeMe(); await api('/deconnexion', {method: 'POST'}).catch(() => {}); user = null; token = ''; store('smh-session', ''); fiches.clear(); face(); pages(); profile(); });
   m.append(h, ...(user.pseudo ? [to('Mon profil', '#joueur/' + encodeURIComponent(user.pseudo))] : []), d, to('Mon compte', '#compte'), out);
 };
 $('moib').addEventListener('click', () => { if (!user) { closeMe(); location.hash = '#compte'; return; } const o = $('moim').hidden; $('moim').hidden = !o; $('moib').setAttribute('aria-expanded', o); });
@@ -559,6 +559,21 @@ const requests = async () => {
     o.replaceChildren(to('Nouvelle demande', '#demandes/nouvelle', 'btn or'), l.length ? g : el('p', 'Tu n’as encore rien demandé.', 'etat'));
   } catch (e) { o.replaceChildren(...(user ? [back] : []), el('p', e.message, 'etat')); }
 };
+// Infos privées sur un profil : le serveur ne les donne qu'à l'Owner
+const fiches = new Map();
+const prive = nom => {
+  const c = el('article', '', 'card prive');
+  c.append(el('h2', 'Infos réservées'), el('p', 'Toi seul les vois.', 'note'));
+  let f = fiches.get(nom);
+  if (!f || Date.now() - f.t > 6e4) fiches.set(nom, f = {t: Date.now(), r: api('/joueur/' + encodeURIComponent(nom))});
+  f.r.then(d => {
+    if (!d.lie) { c.append(el('p', 'Ce joueur n’a pas encore relié son compte Discord : impossible de savoir s’il a le grade Soutien.')); return; }
+    const dl = el('dl', '', 'chiffres'), date = t => new Date(t).toLocaleDateString('fr-FR', {dateStyle: 'long'});
+    [['Discord', d.nom + (d.identifiant ? ' (@' + d.identifiant + ')' : '')], ['Pseudo Minecraft', nom], ['Identifiant Discord', d.id], ['Inscrit sur le site', date(d.cree)], ['Grade Soutien', d.soutien ? 'Oui, depuis le ' + date(d.depuis) : 'Non']].forEach(([t, v]) => { const x = el('div'); x.append(el('dt', t), el('dd', v)); dl.append(x); });
+    c.append(dl);
+  }).catch(e => { fiches.delete(nom); c.append(el('p', e.message, 'etat')); });
+  return c;
+};
 const refreshCount = async () => { try { user = await api('/moi'); face(); } catch {} };
 const pages = () => { if (location.hash.startsWith('#compte')) account(); requests(); };
 addEventListener('hashchange', pages);
@@ -576,7 +591,7 @@ addEventListener('hashchange', pages);
     } catch (e) { token = ''; ready = true; pages(); err($('cpt'), e.message); return; }
   }
   if (token) await refresh().catch(() => {});
-  ready = true; face(); pages();
+  ready = true; face(); pages(); profile();
 })();
 }
 
