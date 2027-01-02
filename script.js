@@ -83,23 +83,6 @@ addEventListener('hashchange', show);
 show(true);
 document.addEventListener('click', e => { if (e.target.closest('a[aria-current]')) { menu(false); scrollTo(0, 0); } });
 
-// Décor : pétales qui tombent des cerisiers, ciel qui suit la souris
-if (!calm) {
-  const TREES = [3, 26, 29, 71, 74, 95];
-  $('petales').innerHTML = Array.from({length: 24}, (_, i) => {
-    const r = Math.random;
-    return `<i style="left:${TREES[i % 6] + r() * 5 - 3}%;top:${66 + r() * 10}%;animation-duration:${6 + r() * 6}s;animation-delay:-${r() * 12}s"></i>`;
-  }).join('');
-  document.querySelector('.hero').addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse') return;
-    const x = e.clientX / innerWidth - .5;
-    $('fond').style.translate = `${x * -14}px`;
-    $('ciel').style.translate = `${x * -40}px`;
-  });
-  const io = new IntersectionObserver(list => list.forEach(x => { if (x.isIntersecting) { x.target.classList.add('vu'); io.unobserve(x.target); } }), {threshold: .4});
-  all('.feat .ico, .go .ico, .rows .ico, .disc > .dl').forEach(x => io.observe(x));
-}
-
 // Copier l'adresse
 all('.copie').forEach(b => {
   b.addEventListener('click', async () => {
@@ -228,7 +211,7 @@ const ranked = (id, k, l = players) => l.filter(p => p[k][id] > 0).sort((a, b) =
 const place = n => n === 1 ? '1er' : nf(n) + 'e';
 const link = p => { if (p.eq) return el('span', p.nom); const a = el('a', p.nom); a.href = '#joueur/' + encodeURIComponent(p.nom); return a; };
 const line = (p, i, b, k) => {
-  const li = el('li', '', p ? (me && p.nom === me ? 'moi' : '') : 'vide'), n = el('span', p ? '' : '–', 'n');
+  const li = el('li', '', p ? (me && p.nom === me ? 'moi' : '') : 'vide'), n = el('span', p ? '' : 'Place libre', 'n');
   if (p) n.append(link(p));
   li.append(el('span', `${i + 1}.`), p ? head(p) : el('span'), n, el('span', p ? (k === 'v' ? amount : gain)(p[k][b.id], b.unite) : '', 'val'));
   return li;
@@ -237,19 +220,19 @@ const list = (rows, from, b, k) => { const o = el('ol', '', 'rang'); o.append(..
 const fill = (rows, n) => Array.from({length: n}, (_, i) => rows[i]);
 const tabs = (box, items, now, pick) => box.replaceChildren(...items.map(([id, t]) => {
   const x = el('button', t);
-  if (COUL[id]) x.style.setProperty('--c', COUL[id]);
   x.setAttribute('aria-pressed', id === now);
   x.addEventListener('click', () => { pick(id); draw(); [...box.children][items.findIndex(i => i[0] === id)].focus(); });
   return x;
 }));
 const draw = () => {
   const eq = qui === 'e', bs = eq ? EQ.map(i => i === 'membres' ? {id: i, titre: 'Membres', unite: ''} : boards.find(x => x.id === i)).filter(Boolean) : boards;
-  const b = bs.find(x => x.id === board) || bs[0], box = $('cbois');
+  const b = bs.find(x => x.id === board) || bs[0];
   if (b.id === 'membres') per = 'v';
-  const rows = ranked(b.id, per, eq ? teams : players);
-  tabs($('cqui'), [['j', 'Joueurs'], ['e', 'Équipes']], qui, id => { qui = id; });
-  tabs($('ctabs'), bs.map(x => [x.id, x.titre]), b.id, id => { board = id; });
-  tabs($('cper'), b.id === 'membres' ? PER.slice(0, 1) : PER, per, id => { per = id; });
+  [['cqui', 'ctabs', 'cper', 'cbois'], ['hqui', 'htabs', '', 'hbois']].forEach(([a1, a2, a3, a4]) => {
+  const box = $(a4), k0 = a3 ? per : 'v', rows = ranked(b.id, k0, eq ? teams : players);
+  tabs($(a1), [['j', 'Joueurs'], ['e', 'Équipes']], qui, id => { qui = id; });
+  tabs($(a2), bs.map(x => [x.id, x.titre]), b.id, id => { board = id; });
+  if (a3) tabs($(a3), b.id === 'membres' ? PER.slice(0, 1) : PER, per, id => { per = id; });
   box.style.setProperty('--c', COUL[b.id] || '#ffc53a');
   box.replaceChildren(el('h2', eq ? {argent: 'Équipes les plus riches', membres: 'Équipes avec le plus de membres', kills: 'Équipes avec le plus de kills', niveau: 'Équipes avec le plus de niveaux', temps: 'Équipes les plus actives'}[b.id] : b.titre));
   // Podium pour les trois premiers, même quand il reste des places vides, puis la liste à partir du 4e
@@ -259,13 +242,13 @@ const draw = () => {
     if (p) n.append(link(p)); else n.textContent = 'Place libre';
     const h = p ? head(p) : el('span', '?', 'tete');
     if (!i) { const k = el('span', '', 'cour'); k.innerHTML = '<svg viewBox="0 0 13 8" shape-rendering="crispEdges" aria-hidden="true"><path fill="#ffd35a" d="M0 0h1v2h1v1h1v1h1v-1h1v-1h1V0h1v2h1v1h1v1h1V3h1V2h1V0h1v8H0z"/><path fill="#e08c1f" d="M0 6h13v2H0z"/><path fill="#e0364f" d="M2 6h1v1H2zM10 6h1v1h-1z"/><path fill="#4fe0d4" d="M6 6h1v1H6z"/></svg>'; li.append(k); }
-    li.append(h, n, el('span', p ? (per === 'v' ? amount : gain)(p[per][b.id], b.unite) : '', 'val'), el('i', i ? `${i + 1}e` : '1er'));
+    li.append(h, n, el('span', p ? (k0 === 'v' ? amount : gain)(p[k0][b.id], b.unite) : '', 'val'), el('i', i ? `${i + 1}e` : '1er'));
     o.append(li);
   });
-  box.append(o, list(fill(rows.slice(3), Math.max(7, Math.min(22, rows.length - 3))), 3, b, per));
-  const m = boards[0], c = $('chome');
-  c.style.setProperty('--c', COUL[m.id] || '#ffc53a');
-  c.replaceChildren(el('h3', m.titre), list(fill(ranked(m.id, 'v'), 5), 0, m, 'v'));
+  const duo = el('div', '', 'duel');
+  duo.append(o, list(fill(rows.slice(3), a3 ? Math.max(7, Math.min(22, rows.length - 3)) : 7), 3, b, k0));
+  box.append(duo);
+  });
 };
 const low = t => t.toLowerCase();
 const find = q => players.find(p => low(p.nom) === low(q)) || players.find(p => low(p.nom) === '.' + low(q));
@@ -321,6 +304,8 @@ const etat = d => {
   const allume = Date.now() - d.maj < 6e5, test = Date.now() < OPEN, n = Number(d.enLigne) || 0;
   $('etatbar').querySelector('.rond').className = 'rond ' + (test ? 'test' : allume ? 'ok' : 'ko');
   $('etat-titre').textContent = test ? 'En phase de test' : allume ? 'Serveur en ligne' : 'Serveur hors ligne';
+  $('lstat').textContent = $('etat-titre').textContent;
+  $('lpt').className = 'pt' + (test || !allume ? ' test' : '');
   $('etat-joueurs').textContent = (test ? 'Pas encore ouvert · ' : '') + (allume ? `${n} joueur${n > 1 ? 's' : ''} connecté${n > 1 ? 's' : ''}` : 'serveur éteint pour le moment');
 };
 const load = async direct => {
@@ -389,10 +374,17 @@ fetch('videos.json').then(r => r.json()).then(l => {
   l = l.filter(v => /^[\w-]{11}$/.test(v.id));
   $('nvid').textContent = l.length;
   $('vids').replaceChildren(...l.map(video));
-  if (l[0]) { $('vhome').replaceChildren(video(l[0])); $('ychaine').href = 'https://www.youtube.com/shorts/' + l[0].id; }
+  if (l[0]) { $('vhome').replaceChildren(...l.slice(0, 3).map(video)); $('ychaine').href = 'https://www.youtube.com/shorts/' + l[0].id; }
 }).catch(() => { $('nvid').parentNode.parentNode.hidden = true; });
 
 // ---------- Commandes ----------
+all('.cmds code').forEach(c => {
+  const t = c.textContent;
+  c.tabIndex = 0; c.setAttribute('role', 'button'); c.title = 'Copier';
+  const go = async () => { try { await navigator.clipboard.writeText(t); } catch { return; } c.textContent = 'Copié !'; c.classList.add('ok'); setTimeout(() => { c.textContent = t; c.classList.remove('ok'); }, 1200); };
+  c.addEventListener('click', go);
+  c.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+});
 $('cmq').addEventListener('input', () => {
   const w = norm($('cmq').value).split(/\s+/).filter(Boolean);
   let n = 0;
@@ -586,4 +578,98 @@ addEventListener('hashchange', pages);
   if (token) await refresh().catch(() => {});
   ready = true; face(); pages();
 })();
+}
+
+
+// ---------- Statut du serveur ----------
+{
+// Le serveur envoie ses scores sur GitHub environ une fois par minute : c'est son signe de vie.
+// L'adresse du serveur n'apparaît nulle part ici.
+const SCORES = 'https://raw.githubusercontent.com/smhsmp/donnees/main/classement.json';
+const ENVOIS = 'https://api.github.com/repos/smhsmp/donnees/commits?path=classement.json&per_page=100';
+const COMPTES = 'https://smh-smp-site.smhdev.workers.dev/';
+// Doit suivre la date du compte à rebours dans script.js
+const OUVERTURE = new Date('2027-01-30T20:00:00+01:00');
+const LIMITE = 6 * 6e4; // au-delà de 6 min sans signal, le serveur est considéré hors ligne
+
+const $ = id => document.getElementById(id);
+const json = async url => {
+  try {
+    const r = await fetch(url, {cache: 'no-store', signal: AbortSignal.timeout(10000)});
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+};
+const ligne = (id, etat, texte) => {
+  $(id).querySelector('.point').className = 'point ' + etat;
+  $(id).querySelector('span:last-child').textContent = texte;
+};
+const ilya = t => {
+  const n = Math.round((Date.now() - t) / 6e4);
+  if (n < 1) return 'à l’instant';
+  if (n < 60) return `il y a ${n} min`;
+  return 'le ' + new Date(t).toLocaleString('fr-FR', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
+};
+
+let historique = null;
+const barres = () => {
+  const now = Date.now(), cases = [];
+  // Une case = 3 minutes : verte si au moins un signal est arrivé dedans
+  for (let i = 29; i >= 0; i--) {
+    const fin = now - i * 18e4, debut = fin - 18e4;
+    let etat = '';
+    // Au-delà de ce que GitHub nous a donné, on ne sait pas : la case reste grise
+    if (historique && (historique.length < 100 || fin > historique[historique.length - 1])) {
+      etat = historique.some(t => t > debut && t <= fin) ? 'ok' : i === 0 && historique[0] > now - LIMITE ? 'ok' : 'ko';
+    }
+    cases.push(etat);
+  }
+  $('z-barres').replaceChildren(...cases.map(c => Object.assign(document.createElement('i'), {className: c})));
+  const connu = cases.filter(Boolean), pct = connu.length ? Math.round(100 * connu.filter(c => c === 'ok').length / connu.length) : null;
+  $('z-pct').textContent = pct === null ? 'Historique indisponible' : `En ligne ${pct} % du temps`;
+  $('z-barres').setAttribute('aria-label', $('z-pct').textContent);
+};
+
+let enCours = false;
+const verifier = async () => {
+  if (enCours) return;
+  enCours = true;
+  $('z-rafraichir').disabled = true;
+  const [d, envois, comptes] = await Promise.all([json(SCORES + '?t=' + Math.floor(Date.now() / 6e4)), json(ENVOIS), json(COMPTES)]);
+  if (Array.isArray(envois)) historique = envois.map(e => Date.parse(e.commit.committer.date)).filter(Number.isFinite).sort((a, b) => b - a);
+
+  const dernier = Math.max(Number(d?.maj) || 0, historique?.[0] || 0);
+  const joueurs = Number(d?.enLigne) || 0;
+  let etat, titre, detail;
+  if (!dernier) {
+    [etat, titre, detail] = ['bof', 'Impossible de vérifier', 'Je n’arrive pas à lire les infos. Réessaie dans un instant.'];
+  } else if (Date.now() - dernier < LIMITE) {
+    [etat, titre, detail] = ['ok', 'Le serveur est en ligne', d ? `${joueurs} joueur${joueurs > 1 ? 's' : ''} connecté${joueurs > 1 ? 's' : ''}.` : 'Nombre de joueurs indisponible.'];
+  } else if (!Array.isArray(envois) && d) {
+    // Sans l'historique, la copie des scores peut avoir du retard : on reste prudent
+    [etat, titre, detail] = ['bof', 'Pas sûr', `Dernier signal reçu ${ilya(dernier)}.`];
+  } else {
+    [etat, titre, detail] = ['ko', 'Le serveur est hors ligne', `Dernier signal reçu ${ilya(dernier)}.`];
+  }
+  // Avant l'ouverture : on annonce la phase de test, même quand le serveur tourne
+  const test = Date.now() < OUVERTURE;
+  if (test && (etat === 'ok' || etat === 'ko')) {
+    titre = 'En phase de test';
+    detail = 'Le serveur n’est pas encore ouvert. ' + (etat === 'ok' ? detail : 'Il est éteint pour le moment.');
+  }
+  $('z-resume').className = 'card ' + (test && etat !== 'ko' ? 'bof' : etat);
+  $('z-demarrer').hidden = etat !== 'ko';
+  $('z-titre').textContent = titre;
+  $('z-detail').textContent = detail;
+  ligne('z-s-jeu', test && etat === 'ok' ? 'bof' : etat, {ok: test ? 'En test' : 'En ligne', ko: test ? 'Éteint' : 'Hors ligne', bof: 'Inconnu'}[etat]);
+  ligne('z-s-scores', !dernier ? 'bof' : etat === 'ok' ? 'ok' : 'bof', !dernier ? 'Inconnu' : `Mis à jour ${ilya(dernier)}`);
+  ligne('z-s-comptes', comptes?.pret ? 'ok' : 'ko', comptes?.pret ? 'En ligne' : 'Indisponible');
+  barres();
+  $('z-heure').textContent = 'Vérifié à ' + new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+  $('z-rafraichir').disabled = false;
+  enCours = false;
+};
+$('z-rafraichir').addEventListener('click', verifier);
+verifier();
+// GitHub limite le nombre de lectures : une vérification toutes les 2 minutes suffit
+setInterval(() => document.hidden || $('statut').hidden || verifier(), 120000);
 }
