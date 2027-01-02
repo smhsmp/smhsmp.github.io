@@ -349,7 +349,7 @@ const load = async direct => {
     etat(d);
     $('pseudos').replaceChildren(...players.slice(0, 500).map(p => { const o = el('option'); o.value = p.nom; return o; }));
   } catch {
-    if (!players.length) note = Date.now() < OPEN ? 'Les tableaux et les profils se rempliront à l’ouverture du serveur, le 1er février.' : 'Les scores ne sont pas disponibles pour le moment, réessaie bientôt.';
+    if (!players.length) note = Date.now() < OPEN ? 'Les tableaux et les profils se rempliront à l’ouverture du serveur, le samedi 30 janvier.' : 'Les scores ne sont pas disponibles pour le moment, réessaie bientôt.';
   }
   all('.view .etat:not(#profil .etat)').forEach(e => { e.textContent = note; });
   age();
